@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/process_record.dart';
 import 'supabase_service.dart';
+import 'notification_service.dart';
 
 // ============================================================
 // APP STATE
@@ -41,6 +42,7 @@ class MachineState extends ChangeNotifier {
   final Random _random = Random();
 
   final SupabaseService _supabaseService = SupabaseService();
+  final NotificationService _notificationService = NotificationService.instance;
 
   int? _currentProcessId;
 
@@ -199,6 +201,10 @@ class MachineState extends ChangeNotifier {
     },
   );
 
+_notificationService.scheduleProcessDone(
+  startTime: processStartTime!,
+  durationMinutes: processDuration,
+);
   // Update UI immediately
   notifyListeners();
 
@@ -348,6 +354,29 @@ class MachineState extends ChangeNotifier {
     }
   }
 
+// ============================================================
+// RESET MACHINE AFTER PROCESS
+// ============================================================
+
+void _resetAfterProcess() {
+  machineRunning = false;
+
+  heaterOn = false;
+  fanOn = false;
+
+  elapsedSeconds = 0;
+  processStartTime = null;
+
+  // Return sensors to idle/default state
+  currentTemperature = 25.0;
+  currentWeight = initialWeight;
+
+  // Clear monitoring graphs
+  temperatureData.clear();
+  weightData.clear();
+  chartLabels.clear();
+}
+
   // ============================================================
   // FINISH PROCESS
   // ============================================================
@@ -391,22 +420,30 @@ class MachineState extends ChangeNotifier {
       });
     }
 
+    if (status == 'STOPPED') {
+  _notificationService.cancelProcessDone();
+  _notificationService.showProcessStopped();
+}
+if (status == 'COMPLETED') {
+  _notificationService.cancelProcessDone();
+  _notificationService.showProcessDone();
+}
+
     _currentProcessId = null;
 
-    machineRunning = false;
+// Stop timers
+processTimer?.cancel();
+sensorTimer?.cancel();
 
-    processTimer?.cancel();
-    sensorTimer?.cancel();
+processTimer = null;
+sensorTimer = null;
 
-    processTimer = null;
-    sensorTimer = null;
+// Reset machine back to idle
+_resetAfterProcess();
 
-    heaterOn = false;
-    fanOn = false;
+notifyListeners();
 
-    notifyListeners();
-
-    return record;
+return record;
   }
 
   // ============================================================

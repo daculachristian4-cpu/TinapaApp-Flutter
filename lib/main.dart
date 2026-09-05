@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'services/machine_state.dart';
 import 'pages/history_page.dart';
+import 'services/notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -14,6 +15,8 @@ Future<void> main() async {
     url: dotenv.env['SUPABASE_URL']!,
     publishableKey: dotenv.env['SUPABASE_PUBLISHABLE_KEY']!,
   );
+
+  await NotificationService.instance.init();
 
   runApp(const TinapaApp());
 }
@@ -407,34 +410,25 @@ class _DashboardPageState extends State<DashboardPage> {
 
               const SizedBox(width: 12),
 
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: machine.machineRunning
-                      ? () {
-                          final record =
-                              machine.finishProcess('STOPPED');
-
-                          if (record != null) {
-                            _showMessage(
-                              'Process stopped and saved to history.',
-                            );
-                          }
-                        }
-                      : null,
-                  icon: const Icon(Icons.stop),
-                  label: const Text('STOP'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 14,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ),
+Expanded(
+  child: ElevatedButton.icon(
+    onPressed: machine.machineRunning
+        ? _stopProcess
+        : null,
+    icon: const Icon(Icons.stop),
+    label: const Text('STOP'),
+    style: ElevatedButton.styleFrom(
+      backgroundColor: Colors.red,
+      foregroundColor: Colors.white,
+      padding: const EdgeInsets.symmetric(
+        vertical: 14,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+    ),
+  ),
+),
             ],
           ),
 
@@ -867,19 +861,51 @@ Future<void> _startProcess() async {
   // STOP PROCESS
   // ==========================================================
 
-  void _stopProcess() {
-    final record = machine.finishProcess('STOPPED');
+  Future<void> _stopProcess() async {
+  if (!machine.machineRunning) return;
 
-    if (record != null) {
-      _showMessage(
-        'Process stopped and saved to history.',
+  final shouldStop = await showDialog<bool>(
+    context: context,
+    builder: (context) {
+      return AlertDialog(
+        title: const Text('Stop Process?'),
+        content: const Text(
+          'Cancel/Stop the Process Tinapa?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context, false);
+            },
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context, true);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Stop Process'),
+          ),
+        ],
       );
-    } else {
-      _showMessage(
-        'Process stopped.',
-      );
-    }
+    },
+  );
+
+  if (shouldStop != true || !mounted) return;
+
+  final record = machine.finishProcess('STOPPED');
+
+  if (record != null) {
+    _showMessage(
+      'Process stopped and saved to history.',
+    );
+  } else {
+    _showMessage('Process stopped.');
   }
+}
 
   // ==========================================================
   // CONTROL CARD
