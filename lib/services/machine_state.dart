@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+
 import '../models/process_record.dart';
 import 'supabase_service.dart';
 import 'notification_service.dart';
@@ -12,7 +13,7 @@ import 'notification_service.dart';
 
 class MachineState extends ChangeNotifier {
   double targetTemperature = 65.0;
-  int processDuration = 30;
+  int processDuration = 30 * 60;
 
   String machineMode = 'Automatic';
 
@@ -64,62 +65,59 @@ class MachineState extends ChangeNotifier {
         '${seconds.toString().padLeft(2, '0')}';
   }
 
+  String get formattedProcessDuration {
+    final minutes = processDuration ~/ 60;
+    final seconds = processDuration % 60;
+
+    return '${minutes}m '
+        '${seconds.toString().padLeft(2, '0')}s';
+  }
+
   // ============================================================
   // LOAD HISTORY FROM SUPABASE
   // ============================================================
 
   Future<void> loadHistory() async {
-  try {
-    final records = await _supabaseService.fetchProcessHistory();
+    try {
+      final records = await _supabaseService.fetchProcessHistory();
 
-    debugPrint('Fetched history records: ${records.length}');
+      debugPrint('Fetched history records: ${records.length}');
 
-    history.clear();
+      history.clear();
 
-    for (final row in records) {
-      final startTime = DateTime.parse(
-        row['start_time'].toString(),
-      );
+      for (final row in records) {
+        final startTime = DateTime.parse(row['start_time'].toString());
 
-      final stopTime = DateTime.parse(
-        row['stop_time'].toString(),
-      );
+        final stopTime = DateTime.parse(row['stop_time'].toString());
 
-      history.add(
-        ProcessRecord(
-          date: startTime,
-          startTime: startTime,
-          endTime: stopTime,
-          actualDurationSeconds:
-              (row['duration'] as num).toInt(),
-          targetTemperature:
-              (row['target_temperature'] as num).toDouble(),
-          initialWeight:
-              (row['initial_weight'] as num).toDouble(),
-          finalWeight:
-              (row['final_weight'] as num).toDouble(),
-          finalTemperature:
-              (row['final_temperature'] as num).toDouble(),
-          mode: row['mode'].toString(),
-          status: row['status'].toString(),
-        ),
-      );
+        history.add(
+          ProcessRecord(
+            processId: (row['id'] as num).toInt(),
+            date: startTime,
+            startTime: startTime,
+            endTime: stopTime,
+            actualDurationSeconds: (row['duration'] as num).toInt(),
+            targetTemperature: (row['target_temperature'] as num).toDouble(),
+            initialWeight: (row['initial_weight'] as num).toDouble(),
+            finalWeight: (row['final_weight'] as num).toDouble(),
+            finalTemperature: (row['final_temperature'] as num).toDouble(),
+            mode: row['mode'].toString(),
+            status: row['status'].toString(),
+          ),
+        );
+      }
+
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Failed to load process history: $e');
+      debugPrint('History loading failed.');
     }
-
-    notifyListeners();
-  } catch (e) {
-    debugPrint('Failed to load process history: $e');
-    debugPrint('History loading failed.');
   }
-}
 
   double get progress {
     if (processDuration <= 0) return 0;
 
-    return min(
-      1.0,
-      elapsedSeconds / (processDuration * 60),
-    );
+    return min(1.0, elapsedSeconds / processDuration);
   }
 
   // ============================================================
@@ -127,113 +125,103 @@ class MachineState extends ChangeNotifier {
   // ============================================================
 
   Future<void> startProcess({
-  required double target,
-  required int duration,
-  required String mode,
-  required double startingWeight,
-}) async {
-  if (machineRunning) return;
+    required double target,
+    required int duration,
+    required String mode,
+    required double startingWeight,
+  }) async {
+    if (machineRunning) return;
 
-  // ============================================================
-  // INITIAL MACHINE SETTINGS
-  // ============================================================
+    // ============================================================
+    // INITIAL MACHINE SETTINGS
+    // ============================================================
 
-  targetTemperature = target;
-  processDuration = duration;
-  machineMode = mode;
+    targetTemperature = target;
+    processDuration = duration;
+    machineMode = mode;
 
-  initialWeight = startingWeight;
-  currentWeight = startingWeight;
+    initialWeight = startingWeight;
+    currentWeight = startingWeight;
 
-  currentTemperature = 25.0;
+    currentTemperature = 25.0;
 
-  elapsedSeconds = 0;
-  processStartTime = DateTime.now();
+    elapsedSeconds = 0;
+    processStartTime = DateTime.now();
 
-  // ============================================================
-  // START MACHINE IMMEDIATELY
-  // DO NOT WAIT FOR SUPABASE
-  // ============================================================
+    // ============================================================
+    // START MACHINE IMMEDIATELY
+    // DO NOT WAIT FOR SUPABASE
+    // ============================================================
 
-  machineRunning = true;
+    machineRunning = true;
 
-  if (machineMode == 'Automatic') {
-    heaterOn = true;
-    fanOn = true;
-  } else {
-    heaterOn = false;
-    fanOn = false;
-  }
+    if (machineMode == 'Automatic') {
+      heaterOn = true;
+      fanOn = true;
+    } else {
+      heaterOn = false;
+      fanOn = false;
+    }
 
-  // ============================================================
-  // RESET CHART DATA
-  // ============================================================
+    // ============================================================
+    // RESET CHART DATA
+    // ============================================================
 
-  temperatureData.clear();
-  weightData.clear();
-  chartLabels.clear();
+    temperatureData.clear();
+    weightData.clear();
+    chartLabels.clear();
 
-  _addChartPoint();
+    _addChartPoint();
 
-  // ============================================================
-  // START PROCESS TIMER
-  // ============================================================
+    // ============================================================
+    // START PROCESS TIMER
+    // ============================================================
 
-  processTimer?.cancel();
+    processTimer?.cancel();
 
-  processTimer = Timer.periodic(
-    const Duration(seconds: 1),
-    (_) {
+    processTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       _updateProcess();
-    },
-  );
+    });
 
-  // ============================================================
-  // START SENSOR SIMULATION TIMER
-  // ============================================================
+    // ============================================================
+    // START SENSOR SIMULATION TIMER
+    // ============================================================
 
-  sensorTimer?.cancel();
+    sensorTimer?.cancel();
 
-  sensorTimer = Timer.periodic(
-    const Duration(seconds: 1),
-    (_) {
+    sensorTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       _simulateSensors();
-    },
-  );
+    });
 
-_notificationService.scheduleProcessDone(
-  startTime: processStartTime!,
-  durationMinutes: processDuration,
-);
-  // Update UI immediately
-  notifyListeners();
-
-  // ============================================================
-  // SAVE PROCESS TO SUPABASE IN BACKGROUND
-  // ============================================================
-
-  try {
-    _currentProcessId = await _supabaseService.createProcess(
+    _notificationService.scheduleProcessDone(
       startTime: processStartTime!,
-      targetTemperature: targetTemperature,
-      initialWeight: initialWeight,
-      duration: processDuration * 60,
-      mode: machineMode,
+      durationSeconds: processDuration,
     );
+    // Update UI immediately
+    notifyListeners();
 
-    debugPrint(
-      'Process created successfully. ID: $_currentProcessId',
-    );
-  } catch (e) {
-    debugPrint(
-      'Failed to create process in Supabase: $e',
-    );
+    // ============================================================
+    // SAVE PROCESS TO SUPABASE IN BACKGROUND
+    // ============================================================
 
-    // IMPORTANT:
-    // Machine continues running even if Supabase fails.
-    _currentProcessId = null;
+    try {
+      _currentProcessId = await _supabaseService.createProcess(
+        startTime: processStartTime!,
+        targetTemperature: targetTemperature,
+        initialWeight: initialWeight,
+        duration: processDuration,
+        mode: machineMode,
+      );
+
+      debugPrint('Process created successfully. ID: $_currentProcessId');
+    } catch (e) {
+      debugPrint('Failed to create process in Supabase: $e');
+
+      // IMPORTANT:
+      // Machine continues running even if Supabase fails.
+      _currentProcessId = null;
+    }
   }
-}
 
   // ============================================================
   // STOP PROCESS
@@ -254,7 +242,7 @@ _notificationService.scheduleProcessDone(
 
     elapsedSeconds++;
 
-    if (elapsedSeconds >= processDuration * 60) {
+    if (elapsedSeconds >= processDuration) {
       finishProcess('COMPLETED');
       return;
     }
@@ -272,27 +260,23 @@ _notificationService.scheduleProcessDone(
     // Temperature simulation
     if (heaterOn) {
       if (currentTemperature < targetTemperature) {
-        currentTemperature +=
-            _random.nextDouble() * 1.5 + 0.3;
+        currentTemperature += _random.nextDouble() * 1.5 + 0.3;
 
         if (currentTemperature > targetTemperature) {
           currentTemperature = targetTemperature;
         }
       } else {
-        currentTemperature +=
-            (_random.nextDouble() - 0.5) * 0.5;
+        currentTemperature += (_random.nextDouble() - 0.5) * 0.5;
       }
     } else {
       if (currentTemperature > 25) {
-        currentTemperature -=
-            _random.nextDouble() * 0.5;
+        currentTemperature -= _random.nextDouble() * 0.5;
       }
     }
 
     // Weight simulation
     if (fanOn && currentWeight > 0) {
-      final decrease =
-          _random.nextDouble() * 0.015 + 0.005;
+      final decrease = _random.nextDouble() * 0.015 + 0.005;
 
       currentWeight -= decrease;
 
@@ -312,10 +296,8 @@ _notificationService.scheduleProcessDone(
             weight: currentWeight,
           )
           .catchError((error) {
-        debugPrint(
-          'Failed to save sensor reading: $error',
-        );
-      });
+            debugPrint('Failed to save sensor reading: $error');
+          });
     }
 
     notifyListeners();
@@ -335,17 +317,9 @@ _notificationService.scheduleProcessDone(
 
     chartLabels.add(label);
 
-    temperatureData.add(
-      double.parse(
-        currentTemperature.toStringAsFixed(1),
-      ),
-    );
+    temperatureData.add(double.parse(currentTemperature.toStringAsFixed(1)));
 
-    weightData.add(
-      double.parse(
-        currentWeight.toStringAsFixed(2),
-      ),
-    );
+    weightData.add(double.parse(currentWeight.toStringAsFixed(2)));
 
     if (chartLabels.length > 30) {
       chartLabels.removeAt(0);
@@ -354,28 +328,28 @@ _notificationService.scheduleProcessDone(
     }
   }
 
-// ============================================================
-// RESET MACHINE AFTER PROCESS
-// ============================================================
+  // ============================================================
+  // RESET MACHINE AFTER PROCESS
+  // ============================================================
 
-void _resetAfterProcess() {
-  machineRunning = false;
+  void _resetAfterProcess() {
+    machineRunning = false;
 
-  heaterOn = false;
-  fanOn = false;
+    heaterOn = false;
+    fanOn = false;
 
-  elapsedSeconds = 0;
-  processStartTime = null;
+    elapsedSeconds = 0;
+    processStartTime = null;
 
-  // Return sensors to idle/default state
-  currentTemperature = 25.0;
-  currentWeight = initialWeight;
+    // Return sensors to idle/default state
+    currentTemperature = 25.0;
+    currentWeight = initialWeight;
 
-  // Clear monitoring graphs
-  temperatureData.clear();
-  weightData.clear();
-  chartLabels.clear();
-}
+    // Clear monitoring graphs
+    temperatureData.clear();
+    weightData.clear();
+    chartLabels.clear();
+  }
 
   // ============================================================
   // FINISH PROCESS
@@ -385,8 +359,10 @@ void _resetAfterProcess() {
     if (!machineRunning) return null;
 
     final endTime = DateTime.now();
+    final processId = _currentProcessId;
 
     final record = ProcessRecord(
+      processId: processId ?? 0,
       date: processStartTime ?? endTime,
       startTime: processStartTime ?? endTime,
       endTime: endTime,
@@ -402,10 +378,10 @@ void _resetAfterProcess() {
     history.insert(0, record);
 
     // Update completed/stopped process in Supabase
-    if (_currentProcessId != null) {
+    if (processId != null) {
       _supabaseService
           .finishProcess(
-            processId: _currentProcessId!,
+            processId: processId,
             stopTime: endTime,
             finalTemperature: currentTemperature,
             finalWeight: currentWeight,
@@ -414,36 +390,53 @@ void _resetAfterProcess() {
             status: status,
           )
           .catchError((error) {
-        debugPrint(
-          'Failed to finish process: $error',
-        );
-      });
+            debugPrint('Failed to finish process: $error');
+          });
     }
 
+    // ============================================================
+    // PROCESS NOTIFICATION
+    // ============================================================
+
     if (status == 'STOPPED') {
-  _notificationService.cancelProcessDone();
-  _notificationService.showProcessStopped();
-}
-if (status == 'COMPLETED') {
-  _notificationService.cancelProcessDone();
-  _notificationService.showProcessDone();
-}
+      _notificationService.cancelProcessDone();
+
+      _notificationService.showProcessStopped(
+        stopTime: endTime,
+        durationSeconds: elapsedSeconds,
+        finalTemperature: currentTemperature,
+        finalWeight: currentWeight,
+        weightLoss: weightLoss,
+      );
+    }
+
+    if (status == 'COMPLETED') {
+      _notificationService.cancelProcessDone();
+
+      _notificationService.showProcessDone(
+        endTime: endTime,
+        durationSeconds: elapsedSeconds,
+        finalTemperature: currentTemperature,
+        finalWeight: currentWeight,
+        weightLoss: weightLoss,
+      );
+    }
 
     _currentProcessId = null;
 
-// Stop timers
-processTimer?.cancel();
-sensorTimer?.cancel();
+    // Stop timers
+    processTimer?.cancel();
+    sensorTimer?.cancel();
 
-processTimer = null;
-sensorTimer = null;
+    processTimer = null;
+    sensorTimer = null;
 
-// Reset machine back to idle
-_resetAfterProcess();
+    // Reset machine back to idle
+    _resetAfterProcess();
 
-notifyListeners();
+    notifyListeners();
 
-return record;
+    return record;
   }
 
   // ============================================================
@@ -476,9 +469,20 @@ return record;
   // CLEAR HISTORY
   // ============================================================
 
-  void clearHistory() {
-    history.clear();
-    notifyListeners();
+  Future<void> deleteHistoryRecord(int processId) async {
+    try {
+      await _supabaseService.deleteProcess(processId);
+
+      history.removeWhere((record) => record.processId == processId);
+
+      notifyListeners();
+
+      debugPrint('History record deleted successfully: $processId');
+    } catch (e) {
+      debugPrint('Failed to delete history record: $e');
+
+      rethrow;
+    }
   }
 
   // ============================================================
@@ -487,7 +491,7 @@ return record;
 
   void resetSettings() {
     targetTemperature = 65;
-    processDuration = 30;
+    processDuration = 30 * 60;
     machineMode = 'Automatic';
 
     notifyListeners();

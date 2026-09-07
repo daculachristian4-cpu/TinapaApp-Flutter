@@ -1,4 +1,6 @@
 class ProcessRecord {
+  final int processId;
+
   final DateTime date;
   final DateTime startTime;
   final DateTime endTime;
@@ -16,6 +18,7 @@ class ProcessRecord {
   final String status;
 
   ProcessRecord({
+    required this.processId,
     required this.date,
     required this.startTime,
     required this.endTime,
