@@ -5,61 +5,79 @@ class SupabaseService {
   final SupabaseClient _client = Supabase.instance.client;
 
   // ============================================================
+  // CURRENT USER
+  // ============================================================
+
+  String get _currentUserId {
+    final user = _client.auth.currentUser;
+
+    if (user == null) {
+      throw Exception('No logged-in user.');
+    }
+
+    return user.id;
+  }
+
+  // ============================================================
   // CREATE PROCESS
   // ============================================================
 
   Future<int> createProcess({
-  required DateTime startTime,
-  required double targetTemperature,
-  required double initialWeight,
-  required int duration,
-  required String mode,
-}) async {
-  try {
-    // Get all existing process IDs.
-    final existingResponse = await _client
-        .from('processes')
-        .select('id')
-        .order('id', ascending: true);
+    required DateTime startTime,
+    required double targetTemperature,
+    required double initialWeight,
+    required int duration,
+    required String mode,
+  }) async {
+    try {
+      final userId = _currentUserId;
 
-    final existingIds = existingResponse
-        .map<int>((row) => row['id'] as int)
-        .toSet();
+      // Get existing process IDs for THIS USER only.
+      final existingResponse = await _client
+          .from('processes')
+          .select('id')
+          .eq('user_id', userId)
+          .order('id', ascending: true);
 
-    // Find the smallest available ID.
-    int newProcessId = 1;
+      final existingIds = existingResponse
+          .map<int>((row) => row['id'] as int)
+          .toSet();
 
-    while (existingIds.contains(newProcessId)) {
-      newProcessId++;
+      // Reuse the smallest available ID for THIS USER.
+      int newProcessId = 1;
+
+      while (existingIds.contains(newProcessId)) {
+        newProcessId++;
+      }
+
+      final response = await _client
+          .from('processes')
+          .insert({
+            'id': newProcessId,
+            'user_id': userId,
+            'start_time': startTime.toIso8601String(),
+            'target_temperature': targetTemperature,
+            'initial_weight': initialWeight,
+            'duration': duration,
+            'mode': mode,
+            'status': 'RUNNING',
+          })
+          .select('id')
+          .single();
+
+      debugPrint(
+        'SUPABASE CREATE PROCESS SUCCESS: '
+        'User=$userId, '
+        'ID=${response['id']}',
+      );
+
+      return response['id'] as int;
+    } catch (e) {
+      debugPrint('SUPABASE CREATE PROCESS ERROR: $e');
+
+      rethrow;
     }
-
-    // Insert using the available/reused ID.
-    final response = await _client
-        .from('processes')
-        .insert({
-          'id': newProcessId,
-          'start_time': startTime.toIso8601String(),
-          'target_temperature': targetTemperature,
-          'initial_weight': initialWeight,
-          'duration': duration,
-          'mode': mode,
-          'status': 'RUNNING',
-        })
-        .select('id')
-        .single();
-
-    debugPrint(
-      'SUPABASE CREATE PROCESS SUCCESS: '
-      'ID=${response['id']}',
-    );
-
-    return response['id'] as int;
-  } catch (e) {
-    debugPrint('SUPABASE CREATE PROCESS ERROR: $e');
-
-    rethrow;
   }
-}
 
   // ============================================================
   // FETCH PROCESS HISTORY
@@ -67,13 +85,20 @@ class SupabaseService {
 
   Future<List<Map<String, dynamic>>> fetchProcessHistory() async {
     try {
+      final userId = _currentUserId;
+
       final response = await _client
           .from('processes')
           .select()
+          .eq('user_id', userId)
           .neq('status', 'RUNNING')
           .order('start_time', ascending: false);
 
-      debugPrint('SUPABASE HISTORY RESPONSE: $response');
+      debugPrint(
+        'SUPABASE HISTORY RESPONSE: '
+        'User=$userId, '
+        'Records=${response.length}',
+      );
 
       return List<Map<String, dynamic>>.from(response);
     } catch (e) {
@@ -93,7 +118,10 @@ class SupabaseService {
     required double weight,
   }) async {
     try {
+      final userId = _currentUserId;
+
       await _client.from('sensor_readings').insert({
+        'user_id': userId,
         'process_id': processId,
         'temperature': temperature,
         'weight': weight,
@@ -101,6 +129,7 @@ class SupabaseService {
 
       debugPrint(
         'SUPABASE SENSOR SAVED: '
+        'User=$userId, '
         'Process=$processId, '
         'Temperature=$temperature, '
         'Weight=$weight',
@@ -116,17 +145,24 @@ class SupabaseService {
   // FETCH SENSOR READINGS FOR A PROCESS
   // ============================================================
 
-  Future<List<Map<String, dynamic>>> fetchSensorReadings(int processId) async {
+  Future<List<Map<String, dynamic>>> fetchSensorReadings(
+    int processId,
+  ) async {
     try {
+      final userId = _currentUserId;
+
       final response = await _client
           .from('sensor_readings')
           .select('temperature, weight, created_at')
+          .eq('user_id', userId)
           .eq('process_id', processId)
           .order('created_at', ascending: true);
 
       debugPrint(
         'SUPABASE SENSOR HISTORY: '
-        'Process=$processId, Readings=${response.length}',
+        'User=$userId, '
+        'Process=$processId, '
+        'Readings=${response.length}',
       );
 
       return List<Map<String, dynamic>>.from(response);
@@ -143,32 +179,43 @@ class SupabaseService {
 
   Future<void> deleteProcess(int processId) async {
     try {
+      final userId = _currentUserId;
+
+      // Delete sensor readings belonging to THIS USER
+      // and THIS PROCESS only.
       final sensorResponse = await _client
           .from('sensor_readings')
           .delete()
+          .eq('user_id', userId)
           .eq('process_id', processId)
           .select('process_id');
 
       debugPrint(
         'SUPABASE DELETE SENSOR SUCCESS: '
+        'User=$userId, '
         'Process=$processId, '
         'Deleted=${sensorResponse.length}',
       );
 
+      // Delete process belonging to THIS USER only.
       final processResponse = await _client
           .from('processes')
           .delete()
+          .eq('user_id', userId)
           .eq('id', processId)
           .select('id');
 
       debugPrint(
         'SUPABASE DELETE PROCESS SUCCESS: '
+        'User=$userId, '
         'Process=$processId, '
         'Deleted=${processResponse.length}',
       );
 
       if (processResponse.isEmpty) {
-        throw Exception('No process record was deleted for ID $processId');
+        throw Exception(
+          'No process record was deleted for ID $processId',
+        );
       }
     } catch (e) {
       debugPrint('SUPABASE DELETE PROCESS ERROR: $e');
@@ -191,7 +238,9 @@ class SupabaseService {
     required String status,
   }) async {
     try {
-      await _client
+      final userId = _currentUserId;
+
+      final response = await _client
           .from('processes')
           .update({
             'stop_time': stopTime.toIso8601String(),
@@ -201,13 +250,22 @@ class SupabaseService {
             'duration': duration,
             'status': status,
           })
-          .eq('id', processId);
+          .eq('user_id', userId)
+          .eq('id', processId)
+          .select('id');
 
       debugPrint(
         'SUPABASE FINISH PROCESS SUCCESS: '
+        'User=$userId, '
         'Process=$processId, '
         'Status=$status',
       );
+
+      if (response.isEmpty) {
+        throw Exception(
+          'No process record was updated for ID $processId',
+        );
+      }
     } catch (e) {
       debugPrint('SUPABASE FINISH PROCESS ERROR: $e');
 
