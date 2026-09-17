@@ -19,12 +19,10 @@ class SettingsPage extends StatefulWidget {
   });
 
   @override
-  State<SettingsPage> createState() =>
-      _SettingsPageState();
+  State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState
-    extends State<SettingsPage> {
+class _SettingsPageState extends State<SettingsPage> {
   String _vendorName = 'Loading...';
   bool _loadingVendorName = true;
 
@@ -43,8 +41,7 @@ class _SettingsPageState
 
   Future<void> _loadVendorProfile() async {
     try {
-      final user =
-          Supabase.instance.client.auth.currentUser;
+      final user = Supabase.instance.client.auth.currentUser;
 
       if (user == null) {
         if (!mounted) return;
@@ -57,26 +54,21 @@ class _SettingsPageState
         return;
       }
 
-      final response =
-          await Supabase.instance.client
-              .from('vendor_profiles')
-              .select('vendor_name')
-              .eq('user_id', user.id)
-              .maybeSingle();
+      final response = await Supabase.instance.client
+          .from('vendor_profiles')
+          .select('vendor_name')
+          .eq('user_id', user.id)
+          .maybeSingle();
 
       if (!mounted) return;
 
       setState(() {
-        _vendorName =
-            response?['vendor_name']?.toString() ??
-                'Vendor';
+        _vendorName = response?['vendor_name']?.toString() ?? 'Vendor';
 
         _loadingVendorName = false;
       });
     } catch (e) {
-      debugPrint(
-        'VENDOR PROFILE ERROR: $e',
-      );
+      debugPrint('VENDOR PROFILE ERROR: $e');
 
       if (!mounted) return;
 
@@ -91,24 +83,18 @@ class _SettingsPageState
   // LOGOUT
   // ==============================================================
 
-  Future<void> _logout(
-    BuildContext context,
-  ) async {
+  Future<void> _logout(BuildContext context) async {
     if (machine.machineRunning) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Cannot logout while the machine is running.',
-          ),
+          content: Text('Cannot logout while the machine is running.'),
         ),
       );
 
       return;
     }
 
-    final shouldLogout =
-        await showDialog<bool>(
+    final shouldLogout = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
@@ -119,18 +105,14 @@ class _SettingsPageState
           actions: [
             TextButton(
               onPressed: () {
-                Navigator.of(
-                  dialogContext,
-                ).pop(false);
+                Navigator.of(dialogContext).pop(false);
               },
               child: const Text('CANCEL'),
             ),
 
             ElevatedButton(
               onPressed: () {
-                Navigator.of(
-                  dialogContext,
-                ).pop(true);
+                Navigator.of(dialogContext).pop(true);
               },
               child: const Text('LOGOUT'),
             ),
@@ -144,30 +126,17 @@ class _SettingsPageState
     }
 
     try {
-      await Supabase.instance.client.auth
-          .signOut();
+      await Supabase.instance.client.auth.signOut();
     } on AuthException catch (e) {
       if (!context.mounted) return;
 
       ScaffoldMessenger.of(context)
-          .showSnackBar(
-        SnackBar(
-          content: Text(
-            'Logout failed: ${e.message}',
-          ),
-        ),
-      );
+          .showSnackBar(SnackBar(content: Text('Logout failed: ${e.message}')));
     } catch (e) {
       if (!context.mounted) return;
 
       ScaffoldMessenger.of(context)
-          .showSnackBar(
-        SnackBar(
-          content: Text(
-            'Logout failed: $e',
-          ),
-        ),
-      );
+          .showSnackBar(SnackBar(content: Text('Logout failed: $e')));
     }
   }
 
@@ -177,24 +146,18 @@ class _SettingsPageState
 
   @override
   Widget build(BuildContext context) {
-    final user =
-        Supabase.instance.client.auth.currentUser;
+    final user = Supabase.instance.client.auth.currentUser;
 
-    final userEmail =
-        user?.email ?? 'No logged-in user';
+    final userEmail = user?.email ?? 'No logged-in user';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
             'Settings',
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
           ),
 
           const SizedBox(height: 5),
@@ -202,14 +165,8 @@ class _SettingsPageState
           Text(
             'Machine configuration, safety information, and system details.',
             style: TextStyle(
-              color:
-                  Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.color
-                      ?.withValues(
-                        alpha: 0.65,
-                      ),
+              color: Theme.of(context).textTheme.bodyMedium?.color
+                  ?.withValues(alpha: 0.65),
             ),
           ),
 
@@ -218,29 +175,19 @@ class _SettingsPageState
           // ============================================================
           // APPEARANCE
           // ============================================================
-
           _controlCard(
             title: 'Appearance',
             child: SwitchListTile(
-              contentPadding:
-                  EdgeInsets.zero,
+              contentPadding: EdgeInsets.zero,
 
               secondary: Icon(
-                widget.isDarkMode
-                    ? Icons.dark_mode
-                    : Icons.light_mode,
-                color:
-                    const Color(0xFF0F766E),
+                widget.isDarkMode ? Icons.dark_mode : Icons.light_mode,
+                color: const Color(0xFF0F766E),
               ),
 
               title: Text(
-                widget.isDarkMode
-                    ? 'Dark Mode'
-                    : 'Light Mode',
-                style: const TextStyle(
-                  fontWeight:
-                      FontWeight.bold,
-                ),
+                widget.isDarkMode ? 'Dark Mode' : 'Light Mode',
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
 
               subtitle: Text(
@@ -248,60 +195,37 @@ class _SettingsPageState
                     ? 'Dark theme is currently enabled.'
                     : 'Light theme is currently enabled.',
                 style: TextStyle(
-                  color:
-                      Theme.of(context)
-                          .textTheme
-                          .bodyMedium
-                          ?.color
-                          ?.withValues(
-                            alpha: 0.65,
-                          ),
+                  color: Theme.of(context).textTheme.bodyMedium?.color
+                      ?.withValues(alpha: 0.65),
                 ),
               ),
 
               value: widget.isDarkMode,
 
-              onChanged:
-                  widget.onThemeChanged,
+              onChanged: widget.onThemeChanged,
             ),
           ),
 
           // ============================================================
           // USER INFORMATION
           // ============================================================
-
           _controlCard(
             title: 'User Information',
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _settingRow(
                   'Vendor Name',
-                  _loadingVendorName
-                      ? 'Loading...'
-                      : _vendorName,
+                  _loadingVendorName ? 'Loading...' : _vendorName,
                 ),
 
-                _settingRow(
-                  'Email',
-                  userEmail,
-                ),
+                _settingRow('Email', userEmail),
 
-                _settingRow(
-                  'Operator',
-                  'Machine Operator',
-                ),
+                _settingRow('Operator', 'Machine Operator'),
 
-                _settingRow(
-                  'Role',
-                  'Operator',
-                ),
+                _settingRow('Role', 'Operator'),
 
-                _settingRow(
-                  'Access',
-                  'Standard',
-                ),
+                _settingRow('Access', 'Standard'),
               ],
             ),
           ),
@@ -309,24 +233,17 @@ class _SettingsPageState
           // ============================================================
           // MACHINE SETUP
           // ============================================================
-
           _controlCard(
             title: 'Machine Setup',
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _settingRow(
                   'Machine Status',
-                  machine.machineRunning
-                      ? 'Running'
-                      : 'Idle',
+                  machine.machineRunning ? 'Running' : 'Idle',
                 ),
 
-                _settingRow(
-                  'Processing Mode',
-                  machine.machineMode,
-                ),
+                _settingRow('Processing Mode', machine.machineMode),
 
                 _settingRow(
                   'Target Temperature',
@@ -343,20 +260,11 @@ class _SettingsPageState
                   '${machine.initialWeight.toStringAsFixed(2)} kg',
                 ),
 
-                _settingRow(
-                  'Temperature Sensor',
-                  'Simulated',
-                ),
+                _settingRow('Temperature Sensor', 'Simulated'),
 
-                _settingRow(
-                  'Weight Sensor',
-                  'Simulated',
-                ),
+                _settingRow('Weight Sensor', 'Simulated'),
 
-                _settingRow(
-                  'ESP32 Connection',
-                  'Not Connected',
-                ),
+                _settingRow('ESP32 Connection', 'Not Connected'),
               ],
             ),
           ),
@@ -364,31 +272,19 @@ class _SettingsPageState
           // ============================================================
           // RESET SETTINGS
           // ============================================================
-
           const SizedBox(height: 10),
 
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
-              onPressed:
-                  machine.machineRunning
-                      ? null
-                      : widget.onResetSettings,
+              onPressed: machine.machineRunning ? null : widget.onResetSettings,
 
-              icon: const Icon(
-                Icons.restore,
-              ),
+              icon: const Icon(Icons.restore),
 
-              label: const Text(
-                'RESET SETTINGS',
-              ),
+              label: const Text('RESET SETTINGS'),
 
-              style:
-                  ElevatedButton.styleFrom(
-                padding:
-                    const EdgeInsets.symmetric(
-                  vertical: 15,
-                ),
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 15),
               ),
             ),
           ),
@@ -398,42 +294,22 @@ class _SettingsPageState
           // ============================================================
           // SYSTEM INFORMATION
           // ============================================================
-
           _controlCard(
             title: 'System Information',
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _settingRow(
-                  'Application',
-                  'TINAPA IoT Processing Machine',
-                ),
+                _settingRow('Application', 'TINAPA IoT Processing Machine'),
 
-                _settingRow(
-                  'Platform',
-                  'Flutter Mobile Application',
-                ),
+                _settingRow('Platform', 'Flutter Mobile Application'),
 
-                _settingRow(
-                  'Database',
-                  'Supabase',
-                ),
+                _settingRow('Database', 'Supabase'),
 
-                _settingRow(
-                  'ESP32 Connection',
-                  'Not Connected',
-                ),
+                _settingRow('ESP32 Connection', 'Not Connected'),
 
-                _settingRow(
-                  'Temperature Sensor',
-                  'Simulated',
-                ),
+                _settingRow('Temperature Sensor', 'Simulated'),
 
-                _settingRow(
-                  'Weight Sensor',
-                  'Simulated',
-                ),
+                _settingRow('Weight Sensor', 'Simulated'),
               ],
             ),
           ),
@@ -441,47 +317,40 @@ class _SettingsPageState
           // ============================================================
           // GUIDE FOR USE
           // ============================================================
-
           _controlCard(
             title: 'Guide for Use',
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _guideStep(
                   number: '1',
                   title: 'Prepare the Fish',
-                  description:
-                      'Place the prepared tinapa fish inside the processing machine.',
+                  description: 'Place the prepared tinapa fish inside the processing machine.',
                 ),
 
                 _guideStep(
                   number: '2',
                   title: 'Set the Temperature',
-                  description:
-                      'Set the desired target temperature for the processing cycle.',
+                  description: 'Set the desired target temperature for the processing cycle.',
                 ),
 
                 _guideStep(
                   number: '3',
-                  title:
-                      'Set the Processing Duration',
+                  title: 'Set the Processing Duration',
                   description:
                       'Enter the desired processing duration in minutes.',
                 ),
 
                 _guideStep(
                   number: '4',
-                  title:
-                      'Set the Initial Weight',
+                  title: 'Set the Initial Weight',
                   description:
                       'Enter the initial weight of the fish before processing.',
                 ),
 
                 _guideStep(
                   number: '5',
-                  title:
-                      'Select Processing Mode',
+                  title: 'Select Processing Mode',
                   description:
                       'Choose the appropriate processing mode for the fish.',
                 ),
@@ -495,26 +364,20 @@ class _SettingsPageState
 
                 _guideStep(
                   number: '7',
-                  title:
-                      'Monitor the Process',
-                  description:
-                      'Monitor temperature, weight, progress, and machine status while processing.',
+                  title: 'Monitor the Process',
+                  description: 'Monitor temperature, weight, progress, and machine status while processing.',
                 ),
 
                 _guideStep(
                   number: '8',
-                  title:
-                      'Complete or Stop the Process',
-                  description:
-                      'The process will finish automatically, or you may press STOP PROCESS when necessary.',
+                  title: 'Complete or Stop the Process',
+                  description: 'The process will finish automatically, or you may press STOP PROCESS when necessary.',
                 ),
 
                 _guideStep(
                   number: '9',
-                  title:
-                      'Check Process History',
-                  description:
-                      'Open History to review completed or stopped processing records and sensor data.',
+                  title: 'Check Process History',
+                  description: 'Open History to review completed or stopped processing records and sensor data.',
                 ),
               ],
             ),
@@ -523,72 +386,51 @@ class _SettingsPageState
           // ============================================================
           // SAFETY PROTOCOLS
           // ============================================================
-
           _controlCard(
             title: 'Safety Protocols',
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _safetyItem(
-                  icon:
-                      Icons.warning_amber_rounded,
-                  title:
-                      'Before Operation',
-                  description:
-                      'Make sure the machine is clean, properly assembled, and ready for operation before starting the process.',
+                  icon: Icons.warning_amber_rounded,
+                  title: 'Before Operation',
+                  description: 'Make sure the machine is clean, properly assembled, and ready for operation before starting the process.',
                 ),
 
                 _safetyItem(
                   icon: Icons.thermostat,
-                  title:
-                      'Temperature Safety',
-                  description:
-                      'Do not touch hot surfaces or components during processing. Allow the machine to cool before cleaning or maintenance.',
+                  title: 'Temperature Safety',
+                  description: 'Do not touch hot surfaces or components during processing. Allow the machine to cool before cleaning or maintenance.',
                 ),
 
                 _safetyItem(
                   icon: Icons.power,
-                  title:
-                      'Electrical Safety',
-                  description:
-                      'Keep electrical components and connections away from water. Do not operate the machine if the power cable or electrical components are damaged.',
+                  title: 'Electrical Safety',
+                  description: 'Keep electrical components and connections away from water. Do not operate the machine if the power cable or electrical components are damaged.',
                 ),
 
                 _safetyItem(
-                  icon:
-                      Icons.directions_run,
-                  title:
-                      'During Operation',
-                  description:
-                      'Do not open, modify, or interfere with the machine while it is running unless it is necessary for safe operation.',
+                  icon: Icons.directions_run,
+                  title: 'During Operation',
+                  description: 'Do not open, modify, or interfere with the machine while it is running unless it is necessary for safe operation.',
                 ),
 
                 _safetyItem(
-                  icon:
-                      Icons.stop_circle_outlined,
-                  title:
-                      'Emergency Stop',
-                  description:
-                      'Stop the process immediately if an unsafe condition, abnormal noise, overheating, or unexpected machine behavior occurs.',
+                  icon: Icons.stop_circle_outlined,
+                  title: 'Emergency Stop',
+                  description: 'Stop the process immediately if an unsafe condition, abnormal noise, overheating, or unexpected machine behavior occurs.',
                 ),
 
                 _safetyItem(
-                  icon:
-                      Icons.cleaning_services,
-                  title:
-                      'After Operation',
-                  description:
-                      'Wait until the machine has safely stopped and cooled down before cleaning, handling the processed fish, or performing maintenance.',
+                  icon: Icons.cleaning_services,
+                  title: 'After Operation',
+                  description: 'Wait until the machine has safely stopped and cooled down before cleaning, handling the processed fish, or performing maintenance.',
                 ),
 
                 _safetyItem(
-                  icon:
-                      Icons.health_and_safety,
-                  title:
-                      'General Safety',
-                  description:
-                      'Follow proper food-handling practices and keep the processing area clean and free from hazards.',
+                  icon: Icons.health_and_safety,
+                  title: 'General Safety',
+                  description: 'Follow proper food-handling practices and keep the processing area clean and free from hazards.',
                 ),
               ],
             ),
@@ -597,78 +439,57 @@ class _SettingsPageState
           // ============================================================
           // TROUBLESHOOTING
           // ============================================================
-
           _controlCard(
-            title:
-                'Troubleshooting Guide',
+            title: 'Troubleshooting Guide',
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _troubleshootingItem(
                   icon: Icons.thermostat,
-                  problem:
-                      'Temperature sensor is not updating',
-                  solution:
-                      'Check the sensor status and make sure the temperature sensor is properly connected. If using simulation, restart the process or application.',
+                  problem: 'Temperature sensor is not updating',
+                  solution: 'Check the sensor status and make sure the temperature sensor is properly connected. If using simulation, restart the process or application.',
                 ),
 
                 _troubleshootingItem(
                   icon: Icons.scale,
-                  problem:
-                      'Weight sensor is not updating',
-                  solution:
-                      'Check that the fish container is properly placed on the weighing area. Make sure the weight sensor is not obstructed.',
+                  problem: 'Weight sensor is not updating',
+                  solution: 'Check that the fish container is properly placed on the weighing area. Make sure the weight sensor is not obstructed.',
                 ),
 
                 _troubleshootingItem(
-                  icon:
-                      Icons.bluetooth_disabled,
-                  problem:
-                      'ESP32 is not connected',
-                  solution:
-                      'Check the ESP32 power supply and connection. Make sure the ESP32 is available before attempting hardware communication.',
+                  icon: Icons.bluetooth_disabled,
+                  problem: 'ESP32 is not connected',
+                  solution: 'Check the ESP32 power supply and connection. Make sure the ESP32 is available before attempting hardware communication.',
                 ),
 
                 _troubleshootingItem(
                   icon: Icons.play_disabled,
-                  problem:
-                      'Process will not start',
-                  solution:
-                      'Check the target temperature, processing duration, initial weight, and processing mode. Make sure the machine is not already running.',
+                  problem: 'Process will not start',
+                  solution: 'Check the target temperature, processing duration, initial weight, and processing mode. Make sure the machine is not already running.',
                 ),
 
                 _troubleshootingItem(
                   icon: Icons.stop_circle,
-                  problem:
-                      'Process stops unexpectedly',
-                  solution:
-                      'Check the machine status and look for possible safety or system conditions. Restart the process only after confirming that the machine is safe to operate.',
+                  problem: 'Process stops unexpectedly',
+                  solution: 'Check the machine status and look for possible safety or system conditions. Restart the process only after confirming that the machine is safe to operate.',
                 ),
 
                 _troubleshootingItem(
                   icon: Icons.show_chart,
-                  problem:
-                      'Sensor data is not updating',
-                  solution:
-                      'Check the machine status and sensor connection. If the problem continues, restart the application and check the connection to the database.',
+                  problem: 'Sensor data is not updating',
+                  solution: 'Check the machine status and sensor connection. If the problem continues, restart the application and check the connection to the database.',
                 ),
 
                 _troubleshootingItem(
                   icon: Icons.history,
-                  problem:
-                      'History records are not loading',
-                  solution:
-                      'Check the internet connection and Supabase database connection. Restart the application and try opening History again.',
+                  problem: 'History records are not loading',
+                  solution: 'Check the internet connection and Supabase database connection. Restart the application and try opening History again.',
                 ),
 
                 _troubleshootingItem(
-                  icon:
-                      Icons.notifications_off,
-                  problem:
-                      'Notification is not appearing',
-                  solution:
-                      'Make sure notifications are enabled for the application. Check the device notification settings and verify that the process has completed or been stopped.',
+                  icon: Icons.notifications_off,
+                  problem: 'Notification is not appearing',
+                  solution: 'Make sure notifications are enabled for the application. Check the device notification settings and verify that the process has completed or been stopped.',
                 ),
               ],
             ),
@@ -677,60 +498,48 @@ class _SettingsPageState
           // ============================================================
           // SYSTEM STATUS
           // ============================================================
-
           _controlCard(
             title: 'System Status',
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _statusItem(
                   icon: Icons.memory,
-                  title:
-                      'Machine Controller',
-                  status:
-                      machine.machineRunning
-                          ? 'Active'
-                          : 'Standby',
-                  isActive:
-                      machine.machineRunning,
+                  title: 'Machine Controller',
+                  status: machine.machineRunning ? 'Active' : 'Standby',
+                  isActive: machine.machineRunning,
                 ),
 
                 _statusItem(
                   icon: Icons.thermostat,
-                  title:
-                      'Temperature Monitoring',
+                  title: 'Temperature Monitoring',
                   status: 'Operational',
                   isActive: true,
                 ),
 
                 _statusItem(
                   icon: Icons.scale,
-                  title:
-                      'Weight Monitoring',
+                  title: 'Weight Monitoring',
                   status: 'Operational',
                   isActive: true,
                 ),
 
                 _statusItem(
                   icon: Icons.cloud_done,
-                  title:
-                      'Supabase Database',
+                  title: 'Supabase Database',
                   status: 'Connected',
                   isActive: true,
                 ),
 
                 _statusItem(
-                  icon:
-                      Icons.bluetooth_disabled,
+                  icon: Icons.bluetooth_disabled,
                   title: 'ESP32',
                   status: 'Not Connected',
                   isActive: false,
                 ),
 
                 _statusItem(
-                  icon:
-                      Icons.notifications_active,
+                  icon: Icons.notifications_active,
                   title: 'Notifications',
                   status: 'Enabled',
                   isActive: true,
@@ -742,20 +551,14 @@ class _SettingsPageState
           // ============================================================
           // ABOUT THE SYSTEM
           // ============================================================
-
           _controlCard(
             title: 'About the System',
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
                   'TINAPA IoT Processing Machine',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight:
-                        FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
 
                 const SizedBox(height: 8),
@@ -763,44 +566,23 @@ class _SettingsPageState
                 Text(
                   'An IoT-based fish processing monitoring and control application designed to help operators manage processing temperature, duration, weight, machine status, and process history.',
                   style: TextStyle(
-                    color:
-                        Theme.of(context)
-                            .textTheme
-                            .bodyMedium
-                            ?.color
-                            ?.withValues(
-                              alpha: 0.65,
-                            ),
+                    color: Theme.of(context).textTheme.bodyMedium?.color
+                        ?.withValues(alpha: 0.65),
                     height: 1.5,
                   ),
                 ),
 
                 const SizedBox(height: 14),
 
-                _settingRow(
-                  'Application Type',
-                  'IoT Processing System',
-                ),
+                _settingRow('Application Type', 'IoT Processing System'),
 
-                _settingRow(
-                  'Mobile Framework',
-                  'Flutter',
-                ),
+                _settingRow('Mobile Framework', 'Flutter'),
 
-                _settingRow(
-                  'Cloud Database',
-                  'Supabase',
-                ),
+                _settingRow('Cloud Database', 'Supabase'),
 
-                _settingRow(
-                  'Hardware',
-                  'ESP32 Ready',
-                ),
+                _settingRow('Hardware', 'ESP32 Ready'),
 
-                _settingRow(
-                  'Sensor Mode',
-                  'Simulation',
-                ),
+                _settingRow('Sensor Mode', 'Simulation'),
               ],
             ),
           ),
@@ -808,44 +590,35 @@ class _SettingsPageState
           // ============================================================
           // APPLICATION STATUS
           // ============================================================
-
           _controlCard(
-            title:
-                'Application Status',
+            title: 'Application Status',
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _statusItem(
                   icon: Icons.check_circle,
                   title: 'Application',
-                  status:
-                      'Running Normally',
+                  status: 'Running Normally',
                   isActive: true,
                 ),
 
                 _statusItem(
                   icon: Icons.memory,
                   title: 'Machine',
-                  status:
-                      machine.machineRunning
-                          ? 'Running'
-                          : 'Idle',
+                  status: machine.machineRunning ? 'Running' : 'Idle',
                   isActive: true,
                 ),
 
                 _statusItem(
                   icon: Icons.cloud_done,
-                  title:
-                      'Supabase Database',
+                  title: 'Supabase Database',
                   status: 'Connected',
                   isActive: true,
                 ),
 
                 _statusItem(
                   icon: Icons.thermostat,
-                  title:
-                      'Temperature Sensor',
+                  title: 'Temperature Sensor',
                   status: 'Operational',
                   isActive: true,
                 ),
@@ -858,16 +631,14 @@ class _SettingsPageState
                 ),
 
                 _statusItem(
-                  icon:
-                      Icons.bluetooth_disabled,
+                  icon: Icons.bluetooth_disabled,
                   title: 'ESP32',
                   status: 'Not Connected',
                   isActive: false,
                 ),
 
                 _statusItem(
-                  icon:
-                      Icons.notifications_active,
+                  icon: Icons.notifications_active,
                   title: 'Notifications',
                   status: 'Enabled',
                   isActive: true,
@@ -886,24 +657,17 @@ class _SettingsPageState
           // ============================================================
           // ACCOUNT / LOGOUT
           // ============================================================
-
           _controlCard(
             title: 'Account',
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _settingRow(
                   'Vendor Name',
-                  _loadingVendorName
-                      ? 'Loading...'
-                      : _vendorName,
+                  _loadingVendorName ? 'Loading...' : _vendorName,
                 ),
 
-                _settingRow(
-                  'Logged-in Account',
-                  userEmail,
-                ),
+                _settingRow('Logged-in Account', userEmail),
 
                 const SizedBox(height: 4),
 
@@ -912,14 +676,8 @@ class _SettingsPageState
                       ? 'Logout is disabled while the machine is running.'
                       : 'You can safely logout when the machine is idle.',
                   style: TextStyle(
-                    color:
-                        Theme.of(context)
-                            .textTheme
-                            .bodyMedium
-                            ?.color
-                            ?.withValues(
-                              alpha: 0.65,
-                            ),
+                    color: Theme.of(context).textTheme.bodyMedium?.color
+                        ?.withValues(alpha: 0.65),
                     height: 1.4,
                   ),
                 ),
@@ -928,26 +686,14 @@ class _SettingsPageState
 
                 SizedBox(
                   width: double.infinity,
-                  child:
-                      ElevatedButton.icon(
-                    onPressed:
-                        machine.machineRunning
-                            ? null
-                            : () => _logout(
-                                  context,
-                                ),
-                    icon: const Icon(
-                      Icons.logout,
-                    ),
-                    label: const Text(
-                      'LOGOUT',
-                    ),
-                    style:
-                        ElevatedButton.styleFrom(
-                      padding:
-                          const EdgeInsets.symmetric(
-                        vertical: 15,
-                      ),
+                  child: ElevatedButton.icon(
+                    onPressed: machine.machineRunning
+                        ? null
+                        : () => _logout(context),
+                    icon: const Icon(Icons.logout),
+                    label: const Text('LOGOUT'),
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 15),
                     ),
                   ),
                 ),
@@ -965,39 +711,28 @@ class _SettingsPageState
   // CONTROL CARD
   // ==============================================================
 
-  Widget _controlCard({
-    required String title,
-    required Widget child,
-  }) {
+  Widget _controlCard({required String title, required Widget child}) {
     return Container(
       width: double.infinity,
-      margin:
-          const EdgeInsets.only(bottom: 14),
+      margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius:
-            BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(
-              alpha: 0.05,
-            ),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
         ],
       ),
       child: Column(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
-            style: const TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
           ),
 
           const SizedBox(height: 12),
@@ -1012,27 +747,17 @@ class _SettingsPageState
   // SETTING ROW
   // ==============================================================
 
-  Widget _settingRow(
-    String title,
-    String value,
-  ) {
+  Widget _settingRow(String title, String value) {
     return Padding(
-      padding:
-          const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         children: [
           Expanded(
             child: Text(
               title,
               style: TextStyle(
-                color:
-                    Theme.of(context)
-                        .textTheme
-                        .bodyMedium
-                        ?.color
-                        ?.withValues(
-                          alpha: 0.65,
-                        ),
+                color: Theme.of(context).textTheme.bodyMedium?.color
+                    ?.withValues(alpha: 0.65),
               ),
             ),
           ),
@@ -1041,10 +766,7 @@ class _SettingsPageState
             child: Text(
               value,
               textAlign: TextAlign.right,
-              style: const TextStyle(
-                fontWeight:
-                    FontWeight.bold,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -1062,28 +784,23 @@ class _SettingsPageState
     required String description,
   }) {
     return Padding(
-      padding:
-          const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: 16),
       child: Row(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             width: 32,
             height: 32,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color:
-                  const Color(0xFF0F766E),
-              borderRadius:
-                  BorderRadius.circular(16),
+              color: const Color(0xFF0F766E),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Text(
               number,
               style: const TextStyle(
                 color: Colors.white,
-                fontWeight:
-                    FontWeight.bold,
+                fontWeight: FontWeight.bold,
               ),
             ),
           ),
@@ -1092,14 +809,12 @@ class _SettingsPageState
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
                   style: const TextStyle(
-                    fontWeight:
-                        FontWeight.bold,
+                    fontWeight: FontWeight.bold,
                     fontSize: 15,
                   ),
                 ),
@@ -1109,14 +824,8 @@ class _SettingsPageState
                 Text(
                   description,
                   style: TextStyle(
-                    color:
-                        Theme.of(context)
-                            .textTheme
-                            .bodyMedium
-                            ?.color
-                            ?.withValues(
-                              alpha: 0.65,
-                            ),
+                    color: Theme.of(context).textTheme.bodyMedium?.color
+                        ?.withValues(alpha: 0.65),
                     height: 1.4,
                   ),
                 ),
@@ -1138,31 +847,22 @@ class _SettingsPageState
     required String description,
   }) {
     return Padding(
-      padding:
-          const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: 16),
       child: Row(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            color:
-                const Color(0xFF0F766E),
-            size: 28,
-          ),
+          Icon(icon, color: const Color(0xFF0F766E), size: 28),
 
           const SizedBox(width: 12),
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
                   style: const TextStyle(
-                    fontWeight:
-                        FontWeight.bold,
+                    fontWeight: FontWeight.bold,
                     fontSize: 15,
                   ),
                 ),
@@ -1172,14 +872,8 @@ class _SettingsPageState
                 Text(
                   description,
                   style: TextStyle(
-                    color:
-                        Theme.of(context)
-                            .textTheme
-                            .bodyMedium
-                            ?.color
-                            ?.withValues(
-                              alpha: 0.65,
-                            ),
+                    color: Theme.of(context).textTheme.bodyMedium?.color
+                        ?.withValues(alpha: 0.65),
                     height: 1.4,
                   ),
                 ),
@@ -1201,31 +895,22 @@ class _SettingsPageState
     required String solution,
   }) {
     return Padding(
-      padding:
-          const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.only(bottom: 18),
       child: Row(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            color:
-                const Color(0xFF0F766E),
-            size: 28,
-          ),
+          Icon(icon, color: const Color(0xFF0F766E), size: 28),
 
           const SizedBox(width: 12),
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   problem,
                   style: const TextStyle(
-                    fontWeight:
-                        FontWeight.bold,
+                    fontWeight: FontWeight.bold,
                     fontSize: 15,
                   ),
                 ),
@@ -1235,14 +920,8 @@ class _SettingsPageState
                 Text(
                   solution,
                   style: TextStyle(
-                    color:
-                        Theme.of(context)
-                            .textTheme
-                            .bodyMedium
-                            ?.color
-                            ?.withValues(
-                              alpha: 0.65,
-                            ),
+                    color: Theme.of(context).textTheme.bodyMedium?.color
+                        ?.withValues(alpha: 0.65),
                     height: 1.4,
                   ),
                 ),
@@ -1265,16 +944,13 @@ class _SettingsPageState
     required bool isActive,
   }) {
     return Padding(
-      padding:
-          const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Row(
         children: [
           Icon(
             icon,
             size: 27,
-            color: isActive
-                ? const Color(0xFF0F766E)
-                : Colors.grey,
+            color: isActive ? const Color(0xFF0F766E) : Colors.grey,
           ),
 
           const SizedBox(width: 12),
@@ -1282,21 +958,15 @@ class _SettingsPageState
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(
-                fontWeight:
-                    FontWeight.w600,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
 
           Text(
             status,
             style: TextStyle(
-              fontWeight:
-                  FontWeight.bold,
-              color: isActive
-                  ? const Color(0xFF0F766E)
-                  : Colors.grey.shade600,
+              fontWeight: FontWeight.bold,
+              color: isActive ? const Color(0xFF0F766E) : Colors.grey.shade600,
             ),
           ),
         ],

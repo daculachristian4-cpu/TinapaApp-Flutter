@@ -54,13 +54,11 @@ class _TinapaAppState extends State<TinapaApp> {
       debugShowCheckedModeBanner: false,
       title: 'TINAPA IoT Machine',
 
-      themeMode:
-          isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
 
       // ==========================================================
       // LIGHT THEME
       // ==========================================================
-
       theme: ThemeData(
         useMaterial3: true,
 
@@ -69,8 +67,7 @@ class _TinapaAppState extends State<TinapaApp> {
           brightness: Brightness.light,
         ),
 
-        scaffoldBackgroundColor:
-            const Color(0xFFF4F7F6),
+        scaffoldBackgroundColor: const Color(0xFFF4F7F6),
 
         cardColor: Colors.white,
 
@@ -83,7 +80,6 @@ class _TinapaAppState extends State<TinapaApp> {
       // ==========================================================
       // DARK THEME
       // ==========================================================
-
       darkTheme: ThemeData(
         useMaterial3: true,
 
@@ -92,8 +88,7 @@ class _TinapaAppState extends State<TinapaApp> {
           brightness: Brightness.dark,
         ),
 
-        scaffoldBackgroundColor:
-            const Color(0xFF121212),
+        scaffoldBackgroundColor: const Color(0xFF121212),
 
         cardColor: const Color(0xFF1E1E1E),
 
@@ -103,7 +98,7 @@ class _TinapaAppState extends State<TinapaApp> {
         ),
       ),
 
-      home: const _AuthGate(),
+      home: _AuthGate(isDarkMode: isDarkMode, onThemeChanged: _changeTheme),
     );
   }
 }
@@ -113,7 +108,10 @@ class _TinapaAppState extends State<TinapaApp> {
 // ============================================================
 
 class _AuthGate extends StatelessWidget {
-  const _AuthGate();
+  final bool isDarkMode;
+  final ValueChanged<bool> onThemeChanged;
+
+  const _AuthGate({required this.isDarkMode, required this.onThemeChanged});
 
   @override
   Widget build(BuildContext context) {
@@ -122,8 +120,7 @@ class _AuthGate extends StatelessWidget {
     return StreamBuilder<AuthState>(
       stream: supabase.auth.onAuthStateChange,
       builder: (context, snapshot) {
-        if (snapshot.connectionState ==
-            ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
           return const _TinapaLoadingScreen();
         }
 
@@ -133,7 +130,10 @@ class _AuthGate extends StatelessWidget {
           return const DashboardPage();
         }
 
-        return const LoginPage();
+        return LoginPage(
+          isDarkMode: isDarkMode,
+          onThemeChanged: onThemeChanged,
+        );
       },
     );
   }
@@ -147,12 +147,10 @@ class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
 
   @override
-  State<DashboardPage> createState() =>
-      _DashboardPageState();
+  State<DashboardPage> createState() => _DashboardPageState();
 }
 
-class _DashboardPageState
-    extends State<DashboardPage> {
+class _DashboardPageState extends State<DashboardPage> {
   final MachineState machine = MachineState();
 
   int selectedPage = 0;
@@ -170,11 +168,9 @@ class _DashboardPageState
 
   final Connectivity _connectivity = Connectivity();
 
-  StreamSubscription<List<ConnectivityResult>>?
-      _connectivitySubscription;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
-  ConnectivityResult _connectionType =
-      ConnectivityResult.none;
+  ConnectivityResult _connectionType = ConnectivityResult.none;
 
   @override
   void initState() {
@@ -195,8 +191,7 @@ class _DashboardPageState
 
   Future<void> _loadVendorProfile() async {
     try {
-      final user =
-          Supabase.instance.client.auth.currentUser;
+      final user = Supabase.instance.client.auth.currentUser;
 
       if (user == null) {
         if (!mounted) return;
@@ -208,24 +203,19 @@ class _DashboardPageState
         return;
       }
 
-      final response =
-          await Supabase.instance.client
-              .from('vendor_profiles')
-              .select('vendor_name')
-              .eq('user_id', user.id)
-              .maybeSingle();
+      final response = await Supabase.instance.client
+          .from('vendor_profiles')
+          .select('vendor_name')
+          .eq('user_id', user.id)
+          .maybeSingle();
 
       if (!mounted) return;
 
       setState(() {
-        _vendorName =
-            response?['vendor_name']?.toString() ??
-                'Not set';
+        _vendorName = response?['vendor_name']?.toString() ?? 'Not set';
       });
     } catch (e) {
-      debugPrint(
-        'DASHBOARD VENDOR PROFILE ERROR: $e',
-      );
+      debugPrint('DASHBOARD VENDOR PROFILE ERROR: $e');
 
       if (!mounted) return;
 
@@ -240,65 +230,47 @@ class _DashboardPageState
   // ==========================================================
 
   Future<void> _initConnectivity() async {
-    final results =
-        await _connectivity.checkConnectivity();
+    final results = await _connectivity.checkConnectivity();
 
     if (!mounted) return;
 
     setState(() {
-      _connectionType =
-          _getConnectionType(results);
+      _connectionType = _getConnectionType(results);
     });
 
-    _connectivitySubscription =
-        _connectivity.onConnectivityChanged.listen(
-      (results) {
-        if (!mounted) return;
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen((
+      results,
+    ) {
+      if (!mounted) return;
 
-        setState(() {
-          _connectionType =
-              _getConnectionType(results);
-        });
-      },
-    );
+      setState(() {
+        _connectionType = _getConnectionType(results);
+      });
+    });
   }
 
-  ConnectivityResult _getConnectionType(
-    List<ConnectivityResult> results,
-  ) {
-    if (results.contains(
-      ConnectivityResult.wifi,
-    )) {
+  ConnectivityResult _getConnectionType(List<ConnectivityResult> results) {
+    if (results.contains(ConnectivityResult.wifi)) {
       return ConnectivityResult.wifi;
     }
 
-    if (results.contains(
-      ConnectivityResult.mobile,
-    )) {
+    if (results.contains(ConnectivityResult.mobile)) {
       return ConnectivityResult.mobile;
     }
 
-    if (results.contains(
-      ConnectivityResult.ethernet,
-    )) {
+    if (results.contains(ConnectivityResult.ethernet)) {
       return ConnectivityResult.ethernet;
     }
 
-    if (results.contains(
-      ConnectivityResult.bluetooth,
-    )) {
+    if (results.contains(ConnectivityResult.bluetooth)) {
       return ConnectivityResult.bluetooth;
     }
 
-    if (results.contains(
-      ConnectivityResult.vpn,
-    )) {
+    if (results.contains(ConnectivityResult.vpn)) {
       return ConnectivityResult.vpn;
     }
 
-    if (results.contains(
-      ConnectivityResult.other,
-    )) {
+    if (results.contains(ConnectivityResult.other)) {
       return ConnectivityResult.other;
     }
 
@@ -450,24 +422,17 @@ class _DashboardPageState
     return Scaffold(
       appBar: AppBar(
         title: Column(
-          crossAxisAlignment:
-              CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
               'TINAPA',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 20,
-              ),
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
             ),
             Text(
               'IoT Processing Machine',
               style: TextStyle(
                 fontSize: 12,
-                color:
-                    Colors.white.withValues(
-                  alpha: 0.9,
-                ),
+                color: Colors.white.withValues(alpha: 0.9),
               ),
             ),
           ],
@@ -491,27 +456,19 @@ class _DashboardPageState
               },
             ),
 
-            MonitoringPage(
-              machine: machine,
-            ),
+            MonitoringPage(machine: machine),
 
-            HistoryPage(
-              machine: machine,
-            ),
+            HistoryPage(machine: machine),
 
             SettingsPage(
               machine: machine,
-              onResetSettings:
-                  _resetSettings,
+              onResetSettings: _resetSettings,
 
-              isDarkMode:
-                  Theme.of(context).brightness ==
-                      Brightness.dark,
+              isDarkMode: Theme.of(context).brightness == Brightness.dark,
 
               onThemeChanged: (value) {
-                final appState =
-                    context.findAncestorStateOfType<
-                        _TinapaAppState>();
+                final appState = context
+                    .findAncestorStateOfType<_TinapaAppState>();
 
                 appState?._changeTheme(value);
               },
@@ -532,12 +489,9 @@ class _DashboardPageState
         padding: EdgeInsets.zero,
         children: [
           DrawerHeader(
-            decoration: const BoxDecoration(
-              color: Color(0xFF0F766E),
-            ),
+            decoration: const BoxDecoration(color: Color(0xFF0F766E)),
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Icon(
                   Icons.settings_input_component,
@@ -558,46 +512,21 @@ class _DashboardPageState
 
                 Text(
                   'Smart Processing System',
-                  style: TextStyle(
-                    color:
-                        Colors.white.withValues(
-                      alpha: 0.8,
-                    ),
-                  ),
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.8)),
                 ),
               ],
             ),
           ),
 
-          _drawerItem(
-            icon: Icons.dashboard,
-            title: 'Dashboard',
-            index: 0,
-          ),
+          _drawerItem(icon: Icons.dashboard, title: 'Dashboard', index: 0),
 
-          _drawerItem(
-            icon: Icons.tune,
-            title: 'Machine Control',
-            index: 1,
-          ),
+          _drawerItem(icon: Icons.tune, title: 'Machine Control', index: 1),
 
-          _drawerItem(
-            icon: Icons.monitor_heart,
-            title: 'Monitoring',
-            index: 2,
-          ),
+          _drawerItem(icon: Icons.monitor_heart, title: 'Monitoring', index: 2),
 
-          _drawerItem(
-            icon: Icons.history,
-            title: 'Process History',
-            index: 3,
-          ),
+          _drawerItem(icon: Icons.history, title: 'Process History', index: 3),
 
-          _drawerItem(
-            icon: Icons.settings,
-            title: 'Settings',
-            index: 4,
-          ),
+          _drawerItem(icon: Icons.settings, title: 'Settings', index: 4),
         ],
       ),
     );
@@ -612,8 +541,7 @@ class _DashboardPageState
       leading: Icon(icon),
       title: Text(title),
       selected: selectedPage == index,
-      selectedColor:
-          const Color(0xFF0F766E),
+      selectedColor: const Color(0xFF0F766E),
       onTap: () => _selectPage(index),
     );
   }
@@ -623,24 +551,18 @@ class _DashboardPageState
   // ==========================================================
 
   Widget _buildDashboard() {
-    final user =
-        Supabase.instance.client.auth.currentUser;
+    final user = Supabase.instance.client.auth.currentUser;
 
-    final userEmail =
-        user?.email ?? 'No logged-in user';
+    final userEmail = user?.email ?? 'No logged-in user';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
             'Dashboard',
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
           ),
 
           const SizedBox(height: 5),
@@ -648,10 +570,7 @@ class _DashboardPageState
           Text(
             'Overview of the Tinapa IoT Processing Machine.',
             style: TextStyle(
-              color: Theme.of(context)
-                  .textTheme
-                  .bodyMedium
-                  ?.color
+              color: Theme.of(context).textTheme.bodyMedium?.color
                   ?.withValues(alpha: 0.65),
             ),
           ),
@@ -662,9 +581,7 @@ class _DashboardPageState
 
           const SizedBox(height: 14),
 
-          _userInformationCard(
-            userEmail: userEmail,
-          ),
+          _userInformationCard(userEmail: userEmail),
 
           const SizedBox(height: 14),
 
@@ -678,8 +595,7 @@ class _DashboardPageState
                 child: _statusCard(
                   icon: Icons.thermostat,
                   title: 'Temperature',
-                  value:
-                      '${machine.currentTemperature.toStringAsFixed(1)}°C',
+                  value: '${machine.currentTemperature.toStringAsFixed(1)}°C',
                 ),
               ),
 
@@ -689,8 +605,7 @@ class _DashboardPageState
                 child: _statusCard(
                   icon: Icons.scale,
                   title: 'Weight',
-                  value:
-                      '${machine.currentWeight.toStringAsFixed(2)} kg',
+                  value: '${machine.currentWeight.toStringAsFixed(2)} kg',
                 ),
               ),
             ],
@@ -702,13 +617,9 @@ class _DashboardPageState
             children: [
               Expanded(
                 child: _statusCard(
-                  icon:
-                      Icons.precision_manufacturing,
+                  icon: Icons.precision_manufacturing,
                   title: 'Machine',
-                  value:
-                      machine.machineRunning
-                          ? 'RUNNING'
-                          : 'STOPPED',
+                  value: machine.machineRunning ? 'RUNNING' : 'STOPPED',
                 ),
               ),
 
@@ -730,13 +641,9 @@ class _DashboardPageState
             children: [
               Expanded(
                 child: _statusCard(
-                  icon:
-                      Icons.local_fire_department,
+                  icon: Icons.local_fire_department,
                   title: 'Heater',
-                  value:
-                      machine.heaterOn
-                          ? 'ON'
-                          : 'OFF',
+                  value: machine.heaterOn ? 'ON' : 'OFF',
                 ),
               ),
 
@@ -746,10 +653,7 @@ class _DashboardPageState
                 child: _statusCard(
                   icon: Icons.air,
                   title: 'Fan',
-                  value:
-                      machine.fanOn
-                          ? 'ON'
-                          : 'OFF',
+                  value: machine.fanOn ? 'ON' : 'OFF',
                 ),
               ),
             ],
@@ -759,10 +663,7 @@ class _DashboardPageState
 
           const Text(
             'Quick Controls',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
 
           const SizedBox(height: 12),
@@ -771,29 +672,21 @@ class _DashboardPageState
             children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed:
-                      machine.machineRunning
-                          ? null
-                          : () {
-                              setState(() {
-                                selectedPage = 1;
-                              });
-                            },
-                  icon:
-                      const Icon(Icons.play_arrow),
+                  onPressed: machine.machineRunning
+                      ? null
+                      : () {
+                          setState(() {
+                            selectedPage = 1;
+                          });
+                        },
+                  icon: const Icon(Icons.play_arrow),
                   label: const Text('START'),
-                  style:
-                      ElevatedButton.styleFrom(
+                  style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.green,
                     foregroundColor: Colors.white,
-                    padding:
-                        const EdgeInsets.symmetric(
-                      vertical: 14,
-                    ),
-                    shape:
-                        RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.circular(12),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                 ),
@@ -803,28 +696,21 @@ class _DashboardPageState
 
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed:
-                      machine.machineRunning
-                          ? () {
-                              setState(() {
-                                selectedPage = 1;
-                              });
-                            }
-                          : null,
+                  onPressed: machine.machineRunning
+                      ? () {
+                          setState(() {
+                            selectedPage = 1;
+                          });
+                        }
+                      : null,
                   icon: const Icon(Icons.stop),
                   label: const Text('STOP'),
-                  style:
-                      ElevatedButton.styleFrom(
+                  style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.red,
                     foregroundColor: Colors.white,
-                    padding:
-                        const EdgeInsets.symmetric(
-                      vertical: 14,
-                    ),
-                    shape:
-                        RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.circular(12),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                 ),
@@ -841,67 +727,46 @@ class _DashboardPageState
   // ==========================================================
 
   Widget _networkStatusCard() {
-    final bool connected =
-        _connectionType !=
-            ConnectivityResult.none;
+    final bool connected = _connectionType != ConnectivityResult.none;
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius:
-            BorderRadius.circular(16),
-        border: Border.all(
-          color: _connectionColor.withValues(
-            alpha: 0.20,
-          ),
-        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _connectionColor.withValues(alpha: 0.20)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(
-              alpha: 0.06,
-            ),
+            color: Colors.black.withValues(alpha: 0.06),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
         ],
       ),
       child: Column(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
             'Network Status',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
           ),
 
           const SizedBox(height: 14),
 
           Row(
             children: [
-              Icon(
-                _connectionIcon,
-                color: _connectionColor,
-                size: 28,
-              ),
+              Icon(_connectionIcon, color: _connectionColor, size: 28),
 
               const SizedBox(width: 12),
 
               Expanded(
                 child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
                       'Network Connection',
-                      style: TextStyle(
-                        fontWeight:
-                            FontWeight.w600,
-                      ),
+                      style: TextStyle(fontWeight: FontWeight.w600),
                     ),
 
                     const SizedBox(height: 3),
@@ -909,10 +774,8 @@ class _DashboardPageState
                     Text(
                       _connectionStatus,
                       style: TextStyle(
-                        color:
-                            _connectionColor,
-                        fontWeight:
-                            FontWeight.bold,
+                        color: _connectionColor,
+                        fontWeight: FontWeight.bold,
                         fontSize: 13,
                       ),
                     ),
@@ -921,9 +784,7 @@ class _DashboardPageState
               ),
 
               Icon(
-                connected
-                    ? Icons.check_circle
-                    : Icons.cancel,
+                connected ? Icons.check_circle : Icons.cancel,
                 color: _connectionColor,
               ),
             ],
@@ -937,21 +798,14 @@ class _DashboardPageState
 
           Row(
             children: [
-              const Icon(
-                Icons.cloud_done,
-                color: Colors.green,
-                size: 25,
-              ),
+              const Icon(Icons.cloud_done, color: Colors.green, size: 25),
 
               const SizedBox(width: 12),
 
               const Expanded(
                 child: Text(
                   'Supabase Database',
-                  style: TextStyle(
-                    fontWeight:
-                        FontWeight.w600,
-                  ),
+                  style: TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
 
@@ -959,8 +813,7 @@ class _DashboardPageState
                 'Connected',
                 style: TextStyle(
                   color: Colors.green,
-                  fontWeight:
-                      FontWeight.bold,
+                  fontWeight: FontWeight.bold,
                   fontSize: 13,
                 ),
               ),
@@ -971,31 +824,22 @@ class _DashboardPageState
 
           Row(
             children: [
-              Icon(
-                Icons.bluetooth_disabled,
-                color: Colors.grey,
-                size: 25,
-              ),
+              Icon(Icons.bluetooth_disabled, color: Colors.grey, size: 25),
 
               const SizedBox(width: 12),
 
               const Expanded(
                 child: Text(
                   'ESP32',
-                  style: TextStyle(
-                    fontWeight:
-                        FontWeight.w600,
-                  ),
+                  style: TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
 
               Text(
                 'Not Connected',
                 style: TextStyle(
-                  color:
-                      Colors.grey.shade600,
-                  fontWeight:
-                      FontWeight.bold,
+                  color: Colors.grey.shade600,
+                  fontWeight: FontWeight.bold,
                   fontSize: 13,
                 ),
               ),
@@ -1010,36 +854,27 @@ class _DashboardPageState
   // USER INFORMATION
   // ==========================================================
 
-  Widget _userInformationCard({
-    required String userEmail,
-  }) {
+  Widget _userInformationCard({required String userEmail}) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius:
-            BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(
-              alpha: 0.06,
-            ),
+            color: Colors.black.withValues(alpha: 0.06),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
         ],
       ),
       child: Column(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
             'User Information',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
           ),
 
           const SizedBox(height: 14),
@@ -1088,15 +923,9 @@ class _DashboardPageState
     required String value,
   }) {
     return Row(
-      crossAxisAlignment:
-          CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Icon(
-          icon,
-          color:
-              const Color(0xFF0F766E),
-          size: 23,
-        ),
+        Icon(icon, color: const Color(0xFF0F766E), size: 23),
 
         const SizedBox(width: 12),
 
@@ -1104,14 +933,8 @@ class _DashboardPageState
           child: Text(
             title,
             style: TextStyle(
-              color:
-                  Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.color
-                      ?.withValues(
-                        alpha: 0.65,
-                      ),
+              color: Theme.of(context).textTheme.bodyMedium?.color
+                  ?.withValues(alpha: 0.65),
             ),
           ),
         ),
@@ -1120,9 +943,7 @@ class _DashboardPageState
           child: Text(
             value,
             textAlign: TextAlign.right,
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.bold),
           ),
         ),
       ],
@@ -1142,42 +963,27 @@ class _DashboardPageState
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius:
-            BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(
-              alpha: 0.06,
-            ),
+            color: Colors.black.withValues(alpha: 0.06),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
         ],
       ),
       child: Column(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            color:
-                const Color(0xFF0F766E),
-            size: 30,
-          ),
+          Icon(icon, color: const Color(0xFF0F766E), size: 30),
 
           const SizedBox(height: 10),
 
           Text(
             title,
             style: TextStyle(
-              color:
-                  Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.color
-                      ?.withValues(
-                        alpha: 0.65,
-                      ),
+              color: Theme.of(context).textTheme.bodyMedium?.color
+                  ?.withValues(alpha: 0.65),
               fontSize: 12,
             ),
           ),
@@ -1186,10 +992,7 @@ class _DashboardPageState
 
           Text(
             value,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
         ],
       ),
@@ -1201,16 +1004,11 @@ class _DashboardPageState
   // ==========================================================
 
   Widget _machineConditionCard() {
-    final bool running =
-        machine.machineRunning;
+    final bool running = machine.machineRunning;
 
-    final Color statusColor = running
-        ? Colors.green
-        : const Color(0xFF0F766E);
+    final Color statusColor = running ? Colors.green : const Color(0xFF0F766E);
 
-    final String statusText = running
-        ? 'MACHINE RUNNING'
-        : 'MACHINE NORMAL';
+    final String statusText = running ? 'MACHINE RUNNING' : 'MACHINE NORMAL';
 
     final String description = running
         ? 'Processing is currently in progress.'
@@ -1221,18 +1019,11 @@ class _DashboardPageState
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius:
-            BorderRadius.circular(18),
-        border: Border.all(
-          color: statusColor.withValues(
-            alpha: 0.18,
-          ),
-        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: statusColor.withValues(alpha: 0.18)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(
-              alpha: 0.06,
-            ),
+            color: Colors.black.withValues(alpha: 0.06),
             blurRadius: 12,
             offset: const Offset(0, 5),
           ),
@@ -1244,17 +1035,11 @@ class _DashboardPageState
             width: 58,
             height: 58,
             decoration: BoxDecoration(
-              color:
-                  statusColor.withValues(
-                alpha: 0.10,
-              ),
+              color: statusColor.withValues(alpha: 0.10),
               shape: BoxShape.circle,
             ),
             child: Icon(
-              running
-                  ? Icons
-                      .precision_manufacturing
-                  : Icons.verified,
+              running ? Icons.precision_manufacturing : Icons.verified,
               color: statusColor,
               size: 30,
             ),
@@ -1264,23 +1049,15 @@ class _DashboardPageState
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Machine Condition',
                   style: TextStyle(
-                    color:
-                        Theme.of(context)
-                            .textTheme
-                            .bodyMedium
-                            ?.color
-                            ?.withValues(
-                              alpha: 0.65,
-                            ),
+                    color: Theme.of(context).textTheme.bodyMedium?.color
+                        ?.withValues(alpha: 0.65),
                     fontSize: 12,
-                    fontWeight:
-                        FontWeight.w500,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
 
@@ -1291,8 +1068,7 @@ class _DashboardPageState
                   style: TextStyle(
                     color: statusColor,
                     fontSize: 18,
-                    fontWeight:
-                        FontWeight.bold,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
 
@@ -1301,14 +1077,8 @@ class _DashboardPageState
                 Text(
                   description,
                   style: TextStyle(
-                    color:
-                        Theme.of(context)
-                            .textTheme
-                            .bodyMedium
-                            ?.color
-                            ?.withValues(
-                              alpha: 0.65,
-                            ),
+                    color: Theme.of(context).textTheme.bodyMedium?.color
+                        ?.withValues(alpha: 0.65),
                     fontSize: 12,
                   ),
                 ),
@@ -1317,28 +1087,18 @@ class _DashboardPageState
           ),
 
           Container(
-            padding:
-                const EdgeInsets.symmetric(
-              horizontal: 11,
-              vertical: 7,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
             decoration: BoxDecoration(
-              color:
-                  statusColor.withValues(
-                alpha: 0.10,
-              ),
-              borderRadius:
-                  BorderRadius.circular(20),
+              color: statusColor.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(20),
             ),
             child: Row(
-              mainAxisSize:
-                  MainAxisSize.min,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
                   width: 8,
                   height: 8,
-                  decoration:
-                      BoxDecoration(
+                  decoration: BoxDecoration(
                     color: statusColor,
                     shape: BoxShape.circle,
                   ),
@@ -1347,14 +1107,11 @@ class _DashboardPageState
                 const SizedBox(width: 6),
 
                 Text(
-                  running
-                      ? 'ACTIVE'
-                      : 'NORMAL',
+                  running ? 'ACTIVE' : 'NORMAL',
                   style: TextStyle(
                     color: statusColor,
                     fontSize: 10,
-                    fontWeight:
-                        FontWeight.bold,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ],
@@ -1370,17 +1127,14 @@ class _DashboardPageState
 // SMOOTH TINAPA LOADING SCREEN
 // ============================================================
 
-class _TinapaLoadingScreen
-    extends StatefulWidget {
+class _TinapaLoadingScreen extends StatefulWidget {
   const _TinapaLoadingScreen();
 
   @override
-  State<_TinapaLoadingScreen> createState() =>
-      _TinapaLoadingScreenState();
+  State<_TinapaLoadingScreen> createState() => _TinapaLoadingScreenState();
 }
 
-class _TinapaLoadingScreenState
-    extends State<_TinapaLoadingScreen>
+class _TinapaLoadingScreenState extends State<_TinapaLoadingScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _fadeAnimation;
@@ -1392,8 +1146,7 @@ class _TinapaLoadingScreenState
 
     _controller = AnimationController(
       vsync: this,
-      duration:
-          const Duration(milliseconds: 900),
+      duration: const Duration(milliseconds: 900),
     );
 
     _fadeAnimation = CurvedAnimation(
@@ -1404,12 +1157,7 @@ class _TinapaLoadingScreenState
     _scaleAnimation = Tween<double>(
       begin: 0.92,
       end: 1.0,
-    ).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Curves.easeOutBack,
-      ),
-    );
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
 
     _controller.forward();
   }
@@ -1424,9 +1172,7 @@ class _TinapaLoadingScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor:
-          Theme.of(context)
-              .scaffoldBackgroundColor,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
 
       body: Center(
         child: FadeTransition(
@@ -1434,40 +1180,22 @@ class _TinapaLoadingScreenState
           child: ScaleTransition(
             scale: _scaleAnimation,
             child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(
-                horizontal: 30,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 30),
               child: Column(
-                mainAxisAlignment:
-                    MainAxisAlignment.center,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
                     width: 150,
                     height: 150,
-                    padding:
-                        const EdgeInsets.all(15),
+                    padding: const EdgeInsets.all(15),
                     decoration: BoxDecoration(
-                      color:
-                          Theme.of(context)
-                              .cardColor,
-                      borderRadius:
-                          BorderRadius.circular(
-                        30,
-                      ),
+                      color: Theme.of(context).cardColor,
+                      borderRadius: BorderRadius.circular(30),
                       boxShadow: [
                         BoxShadow(
-                          color:
-                              Colors.black
-                                  .withValues(
-                            alpha: 0.08,
-                          ),
+                          color: Colors.black.withValues(alpha: 0.08),
                           blurRadius: 20,
-                          offset:
-                              const Offset(
-                            0,
-                            8,
-                          ),
+                          offset: const Offset(0, 8),
                         ),
                       ],
                     ),
@@ -1484,10 +1212,8 @@ class _TinapaLoadingScreenState
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 27,
-                      fontWeight:
-                          FontWeight.bold,
-                      color:
-                          Color(0xFF0F766E),
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF0F766E),
                       letterSpacing: 0.3,
                     ),
                   ),
@@ -1496,20 +1222,12 @@ class _TinapaLoadingScreenState
 
                   Text(
                     'IoT Processing Machine',
-                    textAlign:
-                        TextAlign.center,
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 15,
-                      color:
-                          Theme.of(context)
-                              .textTheme
-                              .bodyMedium
-                              ?.color
-                              ?.withValues(
-                                alpha: 0.65,
-                              ),
-                      fontWeight:
-                          FontWeight.w500,
+                      color: Theme.of(context).textTheme.bodyMedium?.color
+                          ?.withValues(alpha: 0.65),
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
 
@@ -1518,10 +1236,7 @@ class _TinapaLoadingScreenState
                   const SizedBox(
                     width: 32,
                     height: 32,
-                    child:
-                        CircularProgressIndicator(
-                      strokeWidth: 3,
-                    ),
+                    child: CircularProgressIndicator(strokeWidth: 3),
                   ),
 
                   const SizedBox(height: 14),
@@ -1530,14 +1245,8 @@ class _TinapaLoadingScreenState
                     'Loading...',
                     style: TextStyle(
                       fontSize: 13,
-                      color:
-                          Theme.of(context)
-                              .textTheme
-                              .bodyMedium
-                              ?.color
-                              ?.withValues(
-                                alpha: 0.65,
-                              ),
+                      color: Theme.of(context).textTheme.bodyMedium?.color
+                          ?.withValues(alpha: 0.65),
                     ),
                   ),
                 ],

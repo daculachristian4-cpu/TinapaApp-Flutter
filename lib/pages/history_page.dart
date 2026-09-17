@@ -5,31 +5,41 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../services/machine_state.dart';
+import '../services/supabase_service.dart';
 import '../models/process_record.dart';
 import 'process_graph_page.dart';
+import 'overall_data_graph_page.dart';
 
 class HistoryPage extends StatelessWidget {
   final MachineState machine;
 
-  const HistoryPage({super.key, required this.machine});
+  HistoryPage({super.key, required this.machine});
+
+  final SupabaseService _supabaseService = SupabaseService();
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Process History',
-            style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+              color: theme.colorScheme.onSurface,
+            ),
           ),
 
           const SizedBox(height: 5),
 
           Text(
             'Records of previous tinapa processing.',
-            style: TextStyle(color: Colors.grey.shade600),
+            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
           ),
 
           const SizedBox(height: 20),
@@ -38,6 +48,7 @@ class HistoryPage extends StatelessWidget {
             children: [
               Expanded(
                 child: _summaryCard(
+                  context,
                   'Total Processes',
                   '${machine.history.length}',
                   Icons.analytics,
@@ -48,6 +59,7 @@ class HistoryPage extends StatelessWidget {
 
               Expanded(
                 child: _summaryCard(
+                  context,
                   'Last Weight',
                   machine.history.isEmpty
                       ? '--'
@@ -60,36 +72,72 @@ class HistoryPage extends StatelessWidget {
 
           const SizedBox(height: 20),
 
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: machine.history.isEmpty
-                  ? null
-                  : () => _exportCsv(context),
-              icon: const Icon(Icons.download),
-              label: const Text('Export CSV'),
-            ),
+          // ====================================================
+          // OVERALL GRAPH + CSV
+          // ====================================================
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: machine.history.isEmpty
+                      ? null
+                      : () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => OverallDataGraphPage(
+                                records: List<ProcessRecord>.from(
+                                  machine.history,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                  icon: const Icon(Icons.show_chart),
+                  label: const Text('Overall Data Graph'),
+                ),
+              ),
+
+              const SizedBox(width: 10),
+
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: machine.history.isEmpty
+                      ? null
+                      : () => _exportCsv(context),
+                  icon: const Icon(Icons.download),
+                  label: const Text('Export CSV'),
+                ),
+              ),
+            ],
           ),
 
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
 
           if (machine.history.isEmpty)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(30),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: theme.cardColor,
                 borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: theme.dividerColor.withValues(alpha: 0.2),
+                ),
               ),
               child: Column(
                 children: [
-                  Icon(Icons.history, size: 50, color: Colors.grey.shade400),
+                  Icon(
+                    Icons.history,
+                    size: 50,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
 
                   const SizedBox(height: 12),
 
                   Text(
                     'No processing history yet.',
-                    style: TextStyle(color: Colors.grey.shade600),
+                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -102,38 +150,50 @@ class HistoryPage extends StatelessWidget {
               return Container(
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: theme.cardColor,
                   borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: theme.dividerColor.withValues(alpha: 0.15),
+                  ),
                 ),
-                child: ExpansionTile(
-                  backgroundColor: Colors.white,
-                  collapsedBackgroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  collapsedShape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
+                child: Theme(
+                  data: theme.copyWith(dividerColor: Colors.transparent),
+                  child: ExpansionTile(
+                    backgroundColor: theme.cardColor,
+                    collapsedBackgroundColor: theme.cardColor,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    collapsedShape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
 
-                  leading: const Icon(Icons.folder, color: Color(0xFF0F766E)),
+                    leading: const Icon(Icons.folder, color: Color(0xFF0F766E)),
 
-                  title: Text(
-                    title,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-
-                  subtitle: Text(
-                    '${records.length} process${records.length == 1 ? '' : 'es'}',
-                  ),
-
-                  children: [
-                    ...records.map(
-                      (record) => Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: _historyCard(context, record),
+                    title: Text(
+                      title,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: theme.colorScheme.onSurface,
                       ),
                     ),
-                  ],
+
+                    subtitle: Text(
+                      '${records.length} process${records.length == 1 ? '' : 'es'}',
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+
+                    children: [
+                      ...records.map(
+                        (record) => Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: _historyCard(context, record),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               );
             }),
@@ -141,6 +201,10 @@ class HistoryPage extends StatelessWidget {
       ),
     );
   }
+
+  // ============================================================
+  // EXPORT COMPLETE CSV
+  // ============================================================
 
   Future<void> _exportCsv(BuildContext context) async {
     try {
@@ -158,26 +222,88 @@ class HistoryPage extends StatelessWidget {
           'Weight Loss',
           'Mode',
           'Status',
+          'Sensor Timestamp',
+          'Sensor Temperature',
+          'Sensor Weight',
         ],
       ];
 
       for (final record in machine.history) {
         final weightLoss = record.initialWeight - record.finalWeight;
 
-        rows.add([
-          record.processId,
-          _formatDate(record.date),
-          _formatClock(record.startTime),
-          _formatClock(record.endTime),
-          record.durationText,
-          record.targetTemperature.toStringAsFixed(1),
-          record.finalTemperature.toStringAsFixed(1),
-          record.initialWeight.toStringAsFixed(2),
-          record.finalWeight.toStringAsFixed(2),
-          weightLoss.toStringAsFixed(2),
-          record.mode,
-          record.status,
-        ]);
+        List<Map<String, dynamic>> sensorReadings = [];
+
+        try {
+          sensorReadings = await _supabaseService
+              .fetchSensorReadingsForProcessRange(
+                processId: record.processId,
+                startTime: record.startTime,
+                endTime: record.endTime,
+              );
+        } catch (e) {
+          debugPrint(
+            'CSV SENSOR FETCH ERROR '
+            'Process ${record.processId}: $e',
+          );
+        }
+
+        // ======================================================
+        // PROCESS WITH SENSOR DATA
+        // ======================================================
+
+        if (sensorReadings.isNotEmpty) {
+          for (final sensor in sensorReadings) {
+            final sensorTimestamp = DateTime.tryParse(
+              sensor['created_at'].toString(),
+            );
+
+            final temperature = _sensorDouble(sensor['temperature']);
+
+            final weight = _sensorDouble(sensor['weight']);
+
+            rows.add([
+              record.processId,
+              _formatDate(record.date),
+              _formatClock(record.startTime),
+              _formatClock(record.endTime),
+              record.durationText,
+              record.targetTemperature.toStringAsFixed(1),
+              record.finalTemperature.toStringAsFixed(1),
+              record.initialWeight.toStringAsFixed(2),
+              record.finalWeight.toStringAsFixed(2),
+              weightLoss.toStringAsFixed(2),
+              record.mode,
+              record.status,
+              sensorTimestamp == null
+                  ? ''
+                  : _formatDateTimeForCsv(sensorTimestamp),
+              temperature == null ? '' : temperature.toStringAsFixed(1),
+              weight == null ? '' : weight.toStringAsFixed(2),
+            ]);
+          }
+        }
+        // ======================================================
+        // PROCESS WITHOUT SENSOR DATA
+        // ======================================================
+        else {
+          rows.add([
+            record.processId,
+            _formatDate(record.date),
+            _formatClock(record.startTime),
+            _formatClock(record.endTime),
+            record.durationText,
+            record.targetTemperature.toStringAsFixed(1),
+            record.finalTemperature.toStringAsFixed(1),
+            record.initialWeight.toStringAsFixed(2),
+            record.finalWeight.toStringAsFixed(2),
+            weightLoss.toStringAsFixed(2),
+            record.mode,
+            record.status,
+            '',
+            '',
+            '',
+          ]);
+        }
       }
 
       final csvData = rows
@@ -191,7 +317,7 @@ class HistoryPage extends StatelessWidget {
       final directory = await getTemporaryDirectory();
 
       final fileName =
-          'tinapa_process_history_${DateTime.now().millisecondsSinceEpoch}.csv';
+          'tinapa_overall_data_${DateTime.now().millisecondsSinceEpoch}.csv';
 
       final file = File('${directory.path}/$fileName');
 
@@ -200,7 +326,10 @@ class HistoryPage extends StatelessWidget {
       if (!context.mounted) return;
 
       await SharePlus.instance.share(
-        ShareParams(files: [XFile(file.path)], text: 'TINAPA Process History'),
+        ShareParams(
+          files: [XFile(file.path)],
+          text: 'TINAPA Overall Process and Sensor Data',
+        ),
       );
     } catch (e) {
       if (!context.mounted) return;
@@ -210,15 +339,35 @@ class HistoryPage extends StatelessWidget {
     }
   }
 
-  Widget _summaryCard(String title, String value, IconData icon) {
+  double? _sensorDouble(dynamic value) {
+    if (value == null) return null;
+
+    if (value is num) {
+      return value.toDouble();
+    }
+
+    return double.tryParse(value.toString());
+  }
+
+  Widget _summaryCard(
+    BuildContext context,
+    String title,
+    String value,
+    IconData icon,
+  ) {
+    final theme = Theme.of(context);
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: theme.cardColor,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.15)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: Colors.black.withValues(
+              alpha: theme.brightness == Brightness.dark ? 0.2 : 0.05,
+            ),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -227,20 +376,27 @@ class HistoryPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: const Color(0xFF0F766E)),
+          Icon(icon, color: theme.colorScheme.primary),
 
           const SizedBox(height: 8),
 
           Text(
             title,
-            style: TextStyle(color: Colors.grey.shade600, fontSize: 11),
+            style: TextStyle(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontSize: 11,
+            ),
           ),
 
           const SizedBox(height: 4),
 
           Text(
             value,
-            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+              color: theme.colorScheme.onSurface,
+            ),
           ),
         ],
       ),
@@ -254,6 +410,7 @@ class HistoryPage extends StatelessWidget {
       final key = _dateKey(record.date);
 
       grouped.putIfAbsent(key, () => []);
+
       grouped[key]!.add(record);
     }
 
@@ -261,7 +418,8 @@ class HistoryPage extends StatelessWidget {
   }
 
   String _dateKey(DateTime date) {
-    return '${date.year}-${date.month.toString().padLeft(2, '0')}-'
+    return '${date.year}-'
+        '${date.month.toString().padLeft(2, '0')}-'
         '${date.day.toString().padLeft(2, '0')}';
   }
 
@@ -288,6 +446,8 @@ class HistoryPage extends StatelessWidget {
   }
 
   Widget _historyCard(BuildContext context, ProcessRecord record) {
+    final theme = Theme.of(context);
+
     final completed = record.status == 'COMPLETED';
 
     return Container(
@@ -295,11 +455,14 @@ class HistoryPage extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: theme.cardColor,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.15)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: Colors.black.withValues(
+              alpha: theme.brightness == Brightness.dark ? 0.2 : 0.05,
+            ),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -313,9 +476,10 @@ class HistoryPage extends StatelessWidget {
               Expanded(
                 child: Text(
                   _formatDate(record.date),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
+                    color: theme.colorScheme.onSurface,
                   ),
                 ),
               ),
@@ -327,16 +491,24 @@ class HistoryPage extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: completed
-                      ? Colors.green.shade100
-                      : Colors.red.shade100,
+                      ? (theme.brightness == Brightness.dark
+                            ? Colors.green.shade900
+                            : Colors.green.shade100)
+                      : (theme.brightness == Brightness.dark
+                            ? Colors.red.shade900
+                            : Colors.red.shade100),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
                   record.status,
                   style: TextStyle(
                     color: completed
-                        ? Colors.green.shade800
-                        : Colors.red.shade800,
+                        ? (theme.brightness == Brightness.dark
+                              ? Colors.green.shade200
+                              : Colors.green.shade800)
+                        : (theme.brightness == Brightness.dark
+                              ? Colors.red.shade200
+                              : Colors.red.shade800),
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                   ),
@@ -345,35 +517,39 @@ class HistoryPage extends StatelessWidget {
             ],
           ),
 
-          const Divider(height: 20),
+          Divider(height: 20, color: theme.dividerColor),
 
-          _historyRow('Start', _formatClock(record.startTime)),
+          _historyRow(context, 'Start', _formatClock(record.startTime)),
 
-          _historyRow('End', _formatClock(record.endTime)),
+          _historyRow(context, 'End', _formatClock(record.endTime)),
 
-          _historyRow('Duration', record.durationText),
+          _historyRow(context, 'Duration', record.durationText),
 
           _historyRow(
+            context,
             'Target Temperature',
             '${record.targetTemperature.toStringAsFixed(0)}°C',
           ),
 
           _historyRow(
+            context,
             'Final Temperature',
             '${record.finalTemperature.toStringAsFixed(1)}°C',
           ),
 
           _historyRow(
+            context,
             'Initial Weight',
             '${record.initialWeight.toStringAsFixed(2)} kg',
           ),
 
           _historyRow(
+            context,
             'Final Weight',
             '${record.finalWeight.toStringAsFixed(2)} kg',
           ),
 
-          _historyRow('Mode', record.mode),
+          _historyRow(context, 'Mode', record.mode),
 
           const SizedBox(height: 10),
 
@@ -406,11 +582,23 @@ class HistoryPage extends StatelessWidget {
                     final confirmed = await showDialog<bool>(
                       context: context,
                       builder: (dialogContext) {
+                        final dialogTheme = Theme.of(dialogContext);
+
                         return AlertDialog(
-                          title: const Text('Delete Process?'),
-                          content: const Text(
+                          backgroundColor:
+                              dialogTheme.dialogTheme.backgroundColor,
+                          title: Text(
+                            'Delete Process?',
+                            style: TextStyle(
+                              color: dialogTheme.colorScheme.onSurface,
+                            ),
+                          ),
+                          content: Text(
                             'Are you sure you want to delete this process? '
                             'This will also delete its sensor data.',
+                            style: TextStyle(
+                              color: dialogTheme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
                           actions: [
                             TextButton(
@@ -434,12 +622,16 @@ class HistoryPage extends StatelessWidget {
                       },
                     );
 
-                    if (confirmed != true) return;
+                    if (confirmed != true) {
+                      return;
+                    }
 
                     try {
                       await machine.deleteHistoryRecord(record.processId);
 
-                      if (!context.mounted) return;
+                      if (!context.mounted) {
+                        return;
+                      }
 
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -447,7 +639,9 @@ class HistoryPage extends StatelessWidget {
                         ),
                       );
                     } catch (e) {
-                      if (!context.mounted) return;
+                      if (!context.mounted) {
+                        return;
+                      }
 
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(content: Text('Failed to delete process: $e')),
@@ -465,7 +659,9 @@ class HistoryPage extends StatelessWidget {
     );
   }
 
-  Widget _historyRow(String title, String value) {
+  Widget _historyRow(BuildContext context, String title, String value) {
+    final theme = Theme.of(context);
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 7),
       child: Row(
@@ -473,13 +669,19 @@ class HistoryPage extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+              style: TextStyle(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
             ),
           ),
-
           Text(
             value,
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 12,
+              color: theme.colorScheme.onSurface,
+            ),
           ),
         ],
       ),
@@ -500,5 +702,12 @@ class HistoryPage extends StatelessWidget {
     final period = time.hour >= 12 ? 'PM' : 'AM';
 
     return '$hour:$minute $period';
+  }
+
+  String _formatDateTimeForCsv(DateTime time) {
+    return '${time.day.toString().padLeft(2, '0')}/'
+        '${time.month.toString().padLeft(2, '0')}/'
+        '${time.year} '
+        '${_formatClock(time)}';
   }
 }

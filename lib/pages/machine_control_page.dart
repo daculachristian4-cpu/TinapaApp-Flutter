@@ -71,16 +71,23 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          // ====================================================
+          // PAGE TITLE
+          // ====================================================
+
+          Text(
             'Machine Control',
             style: TextStyle(
               fontSize: 28,
               fontWeight: FontWeight.bold,
+              color: theme.colorScheme.onSurface,
             ),
           ),
 
@@ -88,20 +95,21 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
           Text(
             'Configure the tinapa processing machine.',
-            style: TextStyle(
-              color: Colors.grey.shade600,
-            ),
+            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
           ),
 
           const SizedBox(height: 20),
 
+          // ====================================================
+          // TARGET TEMPERATURE
+          // ====================================================
           _controlCard(
+            context: context,
             title: 'Target Temperature',
             child: TextField(
               controller: targetController,
               enabled: !machine.machineRunning,
-              keyboardType:
-                  const TextInputType.numberWithOptions(
+              keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
               decoration: const InputDecoration(
@@ -112,7 +120,11 @@ class _MachineControlPageState extends State<MachineControlPage> {
             ),
           ),
 
+          // ====================================================
+          // PROCESS DURATION
+          // ====================================================
           _controlCard(
+            context: context,
             title: 'Process Duration',
             child: Row(
               children: [
@@ -147,13 +159,16 @@ class _MachineControlPageState extends State<MachineControlPage> {
             ),
           ),
 
+          // ====================================================
+          // INITIAL FISH WEIGHT
+          // ====================================================
           _controlCard(
+            context: context,
             title: 'Initial Fish Weight',
             child: TextField(
               controller: weightController,
               enabled: !machine.machineRunning,
-              keyboardType:
-                  const TextInputType.numberWithOptions(
+              keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
               decoration: const InputDecoration(
@@ -164,22 +179,18 @@ class _MachineControlPageState extends State<MachineControlPage> {
             ),
           ),
 
+          // ====================================================
+          // MACHINE MODE
+          // ====================================================
           _controlCard(
+            context: context,
             title: 'Machine Mode',
             child: DropdownButtonFormField<String>(
               initialValue: selectedMode,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(border: OutlineInputBorder()),
               items: const [
-                DropdownMenuItem(
-                  value: 'Automatic',
-                  child: Text('Automatic'),
-                ),
-                DropdownMenuItem(
-                  value: 'Manual',
-                  child: Text('Manual'),
-                ),
+                DropdownMenuItem(value: 'Automatic', child: Text('Automatic')),
+                DropdownMenuItem(value: 'Manual', child: Text('Manual')),
               ],
               onChanged: machine.machineRunning
                   ? null
@@ -193,7 +204,11 @@ class _MachineControlPageState extends State<MachineControlPage> {
             ),
           ),
 
+          // ====================================================
+          // MANUAL CONTROLS
+          // ====================================================
           _controlCard(
+            context: context,
             title: 'Manual Controls',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -204,18 +219,14 @@ class _MachineControlPageState extends State<MachineControlPage> {
                       child: ElevatedButton.icon(
                         onPressed:
                             machine.machineMode == 'Automatic' &&
-                                    machine.machineRunning
-                                ? null
-                                : () {
-                                    machine.toggleHeater();
-                                  },
-                        icon: const Icon(
-                          Icons.local_fire_department,
-                        ),
+                                machine.machineRunning
+                            ? null
+                            : () {
+                                machine.toggleHeater();
+                              },
+                        icon: const Icon(Icons.local_fire_department),
                         label: Text(
-                          machine.heaterOn
-                              ? 'Heater ON'
-                              : 'Heater OFF',
+                          machine.heaterOn ? 'Heater ON' : 'Heater OFF',
                         ),
                       ),
                     ),
@@ -226,17 +237,13 @@ class _MachineControlPageState extends State<MachineControlPage> {
                       child: ElevatedButton.icon(
                         onPressed:
                             machine.machineMode == 'Automatic' &&
-                                    machine.machineRunning
-                                ? null
-                                : () {
-                                    machine.toggleFan();
-                                  },
+                                machine.machineRunning
+                            ? null
+                            : () {
+                                machine.toggleFan();
+                              },
                         icon: const Icon(Icons.air),
-                        label: Text(
-                          machine.fanOn
-                              ? 'Fan ON'
-                              : 'Fan OFF',
-                        ),
+                        label: Text(machine.fanOn ? 'Fan ON' : 'Fan OFF'),
                       ),
                     ),
                   ],
@@ -248,7 +255,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
                   'In Automatic Mode, heater and fan '
                   'are controlled automatically.',
                   style: TextStyle(
-                    color: Colors.grey.shade600,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontSize: 12,
                   ),
                 ),
@@ -258,42 +265,38 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
           const SizedBox(height: 8),
 
+          // ====================================================
           // START PROCESS
+          // ====================================================
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
-              onPressed: machine.machineRunning
-                  ? null
-                  : _startProcess,
+              onPressed: machine.machineRunning ? null : _startProcess,
               icon: const Icon(Icons.play_arrow),
               label: const Text('START PROCESS'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.green,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  vertical: 16,
-                ),
+                padding: const EdgeInsets.symmetric(vertical: 16),
               ),
             ),
           ),
 
           const SizedBox(height: 12),
 
+          // ====================================================
           // STOP PROCESS
+          // ====================================================
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
-              onPressed: machine.machineRunning
-                  ? _stopProcess
-                  : null,
+              onPressed: machine.machineRunning ? _stopProcess : null,
               icon: const Icon(Icons.stop),
               label: const Text('STOP PROCESS'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.red,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  vertical: 16,
-                ),
+                padding: const EdgeInsets.symmetric(vertical: 16),
               ),
             ),
           ),
@@ -307,58 +310,41 @@ class _MachineControlPageState extends State<MachineControlPage> {
   // ==========================================================
 
   Future<void> _startProcess() async {
-    final target = double.tryParse(
-      targetController.text.trim(),
-    );
+    final target = double.tryParse(targetController.text.trim());
 
-    final minutes =
-        int.tryParse(durationController.text.trim()) ?? 0;
+    final minutes = int.tryParse(durationController.text.trim()) ?? 0;
 
-    final seconds = int.tryParse(
-      secondsController.text.trim(),
-    );
+    final seconds = int.tryParse(secondsController.text.trim());
 
-    final weight = double.tryParse(
-      weightController.text.trim(),
-    );
+    final weight = double.tryParse(weightController.text.trim());
 
     // Temperature validation
     if (target == null || target < 30 || target > 120) {
-      _showMessage(
-        'Temperature must be between 30°C and 120°C.',
-      );
+      _showMessage('Temperature must be between 30°C and 120°C.');
       return;
     }
 
     // Duration validation
     if (minutes < 0 || minutes > 300) {
-      _showMessage(
-        'Minutes must be between 0 and 300.',
-      );
+      _showMessage('Minutes must be between 0 and 300.');
       return;
     }
 
     if (seconds == null || seconds < 0 || seconds > 59) {
-      _showMessage(
-        'Seconds must be between 0 and 59.',
-      );
+      _showMessage('Seconds must be between 0 and 59.');
       return;
     }
 
     final totalSeconds = (minutes * 60) + seconds;
 
     if (totalSeconds < 1) {
-      _showMessage(
-        'Process duration must be at least 1 second.',
-      );
+      _showMessage('Process duration must be at least 1 second.');
       return;
     }
 
     // Weight validation
     if (weight == null || weight <= 0 || weight > 100) {
-      _showMessage(
-        'Please enter a valid fish weight.',
-      );
+      _showMessage('Please enter a valid fish weight.');
       return;
     }
 
@@ -384,9 +370,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
       widget.onProcessStarted?.call();
     } catch (e) {
-      _showMessage(
-        'Failed to start process: $e',
-      );
+      _showMessage('Failed to start process: $e');
     }
   }
 
@@ -400,10 +384,18 @@ class _MachineControlPageState extends State<MachineControlPage> {
     final shouldStop = await showDialog<bool>(
       context: context,
       builder: (context) {
+        final theme = Theme.of(context);
+
         return AlertDialog(
-          title: const Text('Stop Process?'),
-          content: const Text(
+          backgroundColor:
+              theme.dialogTheme.backgroundColor ?? theme.colorScheme.surface,
+          title: Text(
+            'Stop Process?',
+            style: TextStyle(color: theme.colorScheme.onSurface),
+          ),
+          content: Text(
             'Cancel/Stop the Process Tinapa?',
+            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
           ),
           actions: [
             TextButton(
@@ -433,13 +425,9 @@ class _MachineControlPageState extends State<MachineControlPage> {
     final record = machine.finishProcess('STOPPED');
 
     if (record != null) {
-      _showMessage(
-        'Process stopped and saved to history.',
-      );
+      _showMessage('Process stopped and saved to history.');
     } else {
-      _showMessage(
-        'Process stopped.',
-      );
+      _showMessage('Process stopped.');
     }
   }
 
@@ -448,19 +436,25 @@ class _MachineControlPageState extends State<MachineControlPage> {
   // ==========================================================
 
   Widget _controlCard({
+    required BuildContext context,
     required String title,
     required Widget child,
   }) {
+    final theme = Theme.of(context);
+
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: theme.cardColor,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.15)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: Colors.black.withValues(
+              alpha: theme.brightness == Brightness.dark ? 0.20 : 0.05,
+            ),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -471,9 +465,10 @@ class _MachineControlPageState extends State<MachineControlPage> {
         children: [
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.bold,
+              color: theme.colorScheme.onSurface,
             ),
           ),
 
@@ -492,14 +487,10 @@ class _MachineControlPageState extends State<MachineControlPage> {
   void _showMessage(String message) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context)
-        .hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(seconds: 3),
-      ),
+      SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
     );
   }
 }

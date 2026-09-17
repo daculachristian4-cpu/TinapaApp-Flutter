@@ -86,9 +86,12 @@ class MachineState extends ChangeNotifier {
       history.clear();
 
       for (final row in records) {
-        final startTime = DateTime.parse(row['start_time'].toString());
+        // Supabase timestamptz values are returned with UTC offset.
+        // Convert them back to local time for the app UI.
+        final startTime = DateTime.parse(row['start_time'].toString())
+            .toLocal();
 
-        final stopTime = DateTime.parse(row['stop_time'].toString());
+        final stopTime = DateTime.parse(row['stop_time'].toString()).toLocal();
 
         history.add(
           ProcessRecord(
@@ -146,6 +149,9 @@ class MachineState extends ChangeNotifier {
     currentTemperature = 25.0;
 
     elapsedSeconds = 0;
+
+    // Keep local time internally.
+    // SupabaseService converts it to UTC before saving.
     processStartTime = DateTime.now();
 
     // ============================================================
@@ -197,6 +203,7 @@ class MachineState extends ChangeNotifier {
       startTime: processStartTime!,
       durationSeconds: processDuration,
     );
+
     // Update UI immediately
     notifyListeners();
 
@@ -213,7 +220,10 @@ class MachineState extends ChangeNotifier {
         mode: machineMode,
       );
 
-      debugPrint('Process created successfully. ID: $_currentProcessId');
+      debugPrint(
+        'Process created successfully. '
+        'ID: $_currentProcessId',
+      );
     } catch (e) {
       debugPrint('Failed to create process in Supabase: $e');
 
@@ -358,7 +368,10 @@ class MachineState extends ChangeNotifier {
   ProcessRecord? finishProcess(String status) {
     if (!machineRunning) return null;
 
+    // Keep local time internally.
+    // SupabaseService converts it to UTC before saving.
     final endTime = DateTime.now();
+
     final processId = _currentProcessId;
 
     final record = ProcessRecord(
