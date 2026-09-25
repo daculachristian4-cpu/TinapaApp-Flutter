@@ -705,9 +705,19 @@ class HistoryPage extends StatelessWidget {
   }
 
   String _formatDateTimeForCsv(DateTime time) {
-    return '${time.day.toString().padLeft(2, '0')}/'
-        '${time.month.toString().padLeft(2, '0')}/'
-        '${time.year} '
-        '${_formatClock(time)}';
-  }
+  final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
+
+  final minute = time.minute.toString().padLeft(2, '0');
+
+  final second = time.second.toString().padLeft(2, '0');
+
+  final microsecond = time.microsecond.toString().padLeft(6, '0');
+
+  final period = time.hour >= 12 ? 'PM' : 'AM';
+
+  return '${time.day.toString().padLeft(2, '0')}/'
+      '${time.month.toString().padLeft(2, '0')}/'
+      '${time.year} '
+      '$hour:$minute:$second.$microsecond $period';
+}
 }
