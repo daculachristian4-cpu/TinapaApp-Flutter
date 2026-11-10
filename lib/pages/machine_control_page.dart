@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 import '../services/machine_state.dart';
@@ -53,7 +54,6 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
   void _refresh() {
     if (!mounted) return;
-
     setState(() {});
   }
 
@@ -78,10 +78,6 @@ class _MachineControlPageState extends State<MachineControlPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ====================================================
-          // PAGE TITLE
-          // ====================================================
-
           Text(
             'Machine Control',
             style: TextStyle(
@@ -95,14 +91,57 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
           Text(
             'Configure the tinapa processing machine.',
-            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+            style: TextStyle(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          // ESP32 CONNECTION STATUS
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: theme.cardColor,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: theme.dividerColor.withValues(alpha: 0.2),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.circle,
+                  size: 12,
+                  color: machine.esp32Connected
+                      ? Colors.green
+                      : Colors.red,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    machine.esp32Connected
+                        ? 'ESP32 Connected'
+                        : 'ESP32 Not Connected',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Text(
+                  machine.esp32StartSource,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
 
           const SizedBox(height: 20),
 
-          // ====================================================
-          // TARGET TEMPERATURE
-          // ====================================================
           _controlCard(
             context: context,
             title: 'Target Temperature',
@@ -120,9 +159,6 @@ class _MachineControlPageState extends State<MachineControlPage> {
             ),
           ),
 
-          // ====================================================
-          // PROCESS DURATION
-          // ====================================================
           _controlCard(
             context: context,
             title: 'Process Duration',
@@ -140,9 +176,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
                     ),
                   ),
                 ),
-
                 const SizedBox(width: 12),
-
                 Expanded(
                   child: TextField(
                     controller: secondsController,
@@ -159,9 +193,6 @@ class _MachineControlPageState extends State<MachineControlPage> {
             ),
           ),
 
-          // ====================================================
-          // INITIAL FISH WEIGHT
-          // ====================================================
           _controlCard(
             context: context,
             title: 'Initial Fish Weight',
@@ -179,18 +210,23 @@ class _MachineControlPageState extends State<MachineControlPage> {
             ),
           ),
 
-          // ====================================================
-          // MACHINE MODE
-          // ====================================================
           _controlCard(
             context: context,
             title: 'Machine Mode',
             child: DropdownButtonFormField<String>(
               initialValue: selectedMode,
-              decoration: const InputDecoration(border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+              ),
               items: const [
-                DropdownMenuItem(value: 'Automatic', child: Text('Automatic')),
-                DropdownMenuItem(value: 'Manual', child: Text('Manual')),
+                DropdownMenuItem(
+                  value: 'Automatic',
+                  child: Text('Automatic'),
+                ),
+                DropdownMenuItem(
+                  value: 'Manual',
+                  child: Text('Manual'),
+                ),
               ],
               onChanged: machine.machineRunning
                   ? null
@@ -204,9 +240,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
             ),
           ),
 
-          // ====================================================
-          // MANUAL CONTROLS
-          // ====================================================
+          // EXISTING LOCAL HEATER AND FAN CONTROLS
           _controlCard(
             context: context,
             title: 'Manual Controls',
@@ -219,44 +253,104 @@ class _MachineControlPageState extends State<MachineControlPage> {
                       child: ElevatedButton.icon(
                         onPressed:
                             machine.machineMode == 'Automatic' &&
-                                machine.machineRunning
-                            ? null
-                            : () {
-                                machine.toggleHeater();
-                              },
-                        icon: const Icon(Icons.local_fire_department),
+                                    machine.machineRunning
+                                ? null
+                                : machine.toggleHeater,
+                        icon: const Icon(
+                          Icons.local_fire_department,
+                        ),
                         label: Text(
-                          machine.heaterOn ? 'Heater ON' : 'Heater OFF',
+                          machine.heaterOn
+                              ? 'Heater ON'
+                              : 'Heater OFF',
                         ),
                       ),
                     ),
-
                     const SizedBox(width: 10),
-
                     Expanded(
                       child: ElevatedButton.icon(
                         onPressed:
                             machine.machineMode == 'Automatic' &&
-                                machine.machineRunning
-                            ? null
-                            : () {
-                                machine.toggleFan();
-                              },
+                                    machine.machineRunning
+                                ? null
+                                : machine.toggleFan,
                         icon: const Icon(Icons.air),
-                        label: Text(machine.fanOn ? 'Fan ON' : 'Fan OFF'),
+                        label: Text(
+                          machine.fanOn ? 'Fan ON' : 'Fan OFF',
+                        ),
                       ),
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 10),
-
                 Text(
                   'In Automatic Mode, heater and fan '
                   'are controlled automatically.',
                   style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: theme.colorScheme.onSurfaceVariant,
                     fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // ACTUAL ESP32 RELAY CONTROLS
+          _controlCard(
+            context: context,
+            title: 'ESP32 Relay Controls',
+            child: Column(
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.water_drop),
+                  title: const Text(
+                    'Humidifier / Smoke',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    machine.humidifierRunning
+                        ? 'Automatic sequence running'
+                        : machine.humidifierManualStop
+                            ? 'Manually stopped'
+                            : 'OFF',
+                  ),
+                  value: machine.humidifierRunning,
+                  onChanged: machine.relayControlsEnabled
+                      ? (value) => _setHumidifier(value)
+                      : null,
+                ),
+                const Divider(),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.air),
+                  title: const Text(
+                    'Exhaust Fan',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    !machine.exhaustRunning
+                        ? 'OFF'
+                        : machine.exhaustIN1Active
+                            ? 'IN1 active'
+                            : 'IN2 active',
+                  ),
+                  value: machine.exhaustRunning,
+                  onChanged: machine.relayControlsEnabled
+                      ? (value) => _setExhaust(value)
+                      : null,
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    machine.machineRunning
+                        ? 'Relay controls available.'
+                        : 'Turn ON the main machine to enable relay controls.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
@@ -265,13 +359,13 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
           const SizedBox(height: 8),
 
-          // ====================================================
-          // START PROCESS
-          // ====================================================
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
-              onPressed: machine.machineRunning ? null : _startProcess,
+              onPressed:
+                  machine.machineRunning || !machine.esp32Connected
+                      ? null
+                      : _startProcess,
               icon: const Icon(Icons.play_arrow),
               label: const Text('START PROCESS'),
               style: ElevatedButton.styleFrom(
@@ -284,9 +378,6 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
           const SizedBox(height: 12),
 
-          // ====================================================
-          // STOP PROCESS
-          // ====================================================
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
@@ -306,45 +397,79 @@ class _MachineControlPageState extends State<MachineControlPage> {
   }
 
   // ==========================================================
+  // HUMIDIFIER COMMAND
+  // ==========================================================
+
+  Future<void> _setHumidifier(bool value) async {
+    try {
+      await machine.setHumidifier(value);
+    } catch (e) {
+      if (!mounted) return;
+      _showMessage('Humidifier command failed: $e');
+    }
+  }
+
+  // ==========================================================
+  // EXHAUST COMMAND
+  // ==========================================================
+
+  Future<void> _setExhaust(bool value) async {
+    try {
+      await machine.setExhaust(value);
+    } catch (e) {
+      if (!mounted) return;
+      _showMessage('Exhaust fan command failed: $e');
+    }
+  }
+
+  // ==========================================================
   // START PROCESS
   // ==========================================================
 
   Future<void> _startProcess() async {
     final target = double.tryParse(targetController.text.trim());
 
-    final minutes = int.tryParse(durationController.text.trim()) ?? 0;
+    final minutes =
+        int.tryParse(durationController.text.trim()) ?? 0;
 
-    final seconds = int.tryParse(secondsController.text.trim());
+    final seconds =
+        int.tryParse(secondsController.text.trim());
 
-    final weight = double.tryParse(weightController.text.trim());
+    final weight =
+        double.tryParse(weightController.text.trim());
 
-    // Temperature validation
     if (target == null || target < 30 || target > 120) {
-      _showMessage('Temperature must be between 30°C and 120°C.');
+      _showMessage(
+        'Temperature must be between 30°C and 120°C.',
+      );
       return;
     }
 
-    // Duration validation
     if (minutes < 0 || minutes > 300) {
       _showMessage('Minutes must be between 0 and 300.');
       return;
     }
 
     if (seconds == null || seconds < 0 || seconds > 59) {
-      _showMessage('Seconds must be between 0 and 59.');
+      _showMessage(
+        'Seconds must be between 0 and 59.',
+      );
       return;
     }
 
-    final totalSeconds = (minutes * 60) + seconds;
+    final totalSeconds = minutes * 60 + seconds;
 
     if (totalSeconds < 1) {
-      _showMessage('Process duration must be at least 1 second.');
+      _showMessage(
+        'Process duration must be at least 1 second.',
+      );
       return;
     }
 
-    // Weight validation
     if (weight == null || weight <= 0 || weight > 100) {
-      _showMessage('Please enter a valid fish weight.');
+      _showMessage(
+        'Please enter a valid fish weight.',
+      );
       return;
     }
 
@@ -388,14 +513,19 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
         return AlertDialog(
           backgroundColor:
-              theme.dialogTheme.backgroundColor ?? theme.colorScheme.surface,
+              theme.dialogTheme.backgroundColor ??
+                  theme.colorScheme.surface,
           title: Text(
             'Stop Process?',
-            style: TextStyle(color: theme.colorScheme.onSurface),
+            style: TextStyle(
+              color: theme.colorScheme.onSurface,
+            ),
           ),
           content: Text(
             'Cancel/Stop the Process Tinapa?',
-            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+            style: TextStyle(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
           actions: [
             TextButton(
@@ -404,7 +534,6 @@ class _MachineControlPageState extends State<MachineControlPage> {
               },
               child: const Text('Cancel'),
             ),
-
             ElevatedButton(
               onPressed: () {
                 Navigator.pop(context, true);
@@ -422,12 +551,20 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
     if (shouldStop != true || !mounted) return;
 
-    final record = machine.finishProcess('STOPPED');
+    try {
+      final record = await machine.stopProcess();
 
-    if (record != null) {
-      _showMessage('Process stopped and saved to history.');
-    } else {
-      _showMessage('Process stopped.');
+      if (!mounted) return;
+
+      if (record != null) {
+        _showMessage(
+          'Process stopped and saved to history.',
+        );
+      } else {
+        _showMessage('Process stopped.');
+      }
+    } catch (e) {
+      _showMessage('Failed to stop machine: $e');
     }
   }
 
@@ -449,11 +586,15 @@ class _MachineControlPageState extends State<MachineControlPage> {
       decoration: BoxDecoration(
         color: theme.cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.15)),
+        border: Border.all(
+          color: theme.dividerColor.withValues(alpha: 0.15),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(
-              alpha: theme.brightness == Brightness.dark ? 0.20 : 0.05,
+              alpha: theme.brightness == Brightness.dark
+                  ? 0.20
+                  : 0.05,
             ),
             blurRadius: 10,
             offset: const Offset(0, 4),
@@ -471,9 +612,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
               color: theme.colorScheme.onSurface,
             ),
           ),
-
           const SizedBox(height: 12),
-
           child,
         ],
       ),
@@ -490,7 +629,10 @@ class _MachineControlPageState extends State<MachineControlPage> {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 3),
+      ),
     );
   }
 }

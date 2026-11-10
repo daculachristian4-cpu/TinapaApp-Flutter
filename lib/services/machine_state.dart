@@ -1,36 +1,44 @@
-import 'dart:math';
+
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
 import '../models/process_record.dart';
 import 'supabase_service.dart';
 import 'notification_service.dart';
-
-// ============================================================
-// APP STATE
-// ============================================================
+import 'esp32_service.dart';
 
 class MachineState extends ChangeNotifier {
   double targetTemperature = 65.0;
   int processDuration = 30 * 60;
-
   String machineMode = 'Automatic';
 
-  double currentTemperature = 25.0;
+  double? currentTemperature;
+  double? currentWeight;
 
-  // Weight instead of moisture
-  double initialWeight = 5.0;
-  double currentWeight = 5.0;
+  double initialWeight = 0.0;
 
   bool heaterOn = false;
   bool fanOn = false;
   bool machineRunning = false;
 
+  // Actual ESP32 relay states
+  bool humidifierRunning = false;
+  bool exhaustRunning = false;
+  bool humidifierManualStop = false;
+  bool exhaustIN1Active = false;
+
+  bool _relayCommandInProgress = false;
+
+  bool get relayControlsEnabled =>
+      machineRunning && esp32Connected && !_relayCommandInProgress;
+
   DateTime? processStartTime;
 
   Timer? processTimer;
   Timer? sensorTimer;
+  Timer? esp32PollingTimer;
 
   int elapsedSeconds = 0;
 
@@ -40,15 +48,30 @@ class MachineState extends ChangeNotifier {
   final List<double> weightData = [];
   final List<String> chartLabels = [];
 
-  final Random _random = Random();
-
   final SupabaseService _supabaseService = SupabaseService();
-  final NotificationService _notificationService = NotificationService.instance;
+  final Esp32Service _esp32Service = Esp32Service();
+
+  bool esp32Connected = false;
+  String esp32StartSource = 'NONE';
+
+  bool _checkingEsp32 = false;
+  bool _handlingEsp32Transition = false;
+  bool _lastEsp32SystemRunning = false;
+
+  bool _hasReceivedTemperature = false;
+  bool _hasReceivedWeight = false;
+
+  bool get hasActualTemperature => _hasReceivedTemperature;
+  bool get hasActualWeight => _hasReceivedWeight;
+
+  final NotificationService _notificationService =
+      NotificationService.instance;
 
   int? _currentProcessId;
 
   double get weightLoss {
-    final loss = initialWeight - currentWeight;
+    final weight = currentWeight ?? initialWeight;
+    final loss = initialWeight - weight;
     return loss < 0 ? 0 : loss;
   }
 
@@ -69,29 +92,34 @@ class MachineState extends ChangeNotifier {
     final minutes = processDuration ~/ 60;
     final seconds = processDuration % 60;
 
-    return '${minutes}m '
-        '${seconds.toString().padLeft(2, '0')}s';
+    return '${minutes}m ${seconds.toString().padLeft(2, '0')}s';
+  }
+
+  double get progress {
+    if (processDuration <= 0) return 0;
+    return min(1.0, elapsedSeconds / processDuration);
+  }
+
+  MachineState() {
+    startEsp32Polling();
   }
 
   // ============================================================
-  // LOAD HISTORY FROM SUPABASE
+  // LOAD HISTORY
   // ============================================================
 
   Future<void> loadHistory() async {
     try {
       final records = await _supabaseService.fetchProcessHistory();
 
-      debugPrint('Fetched history records: ${records.length}');
-
       history.clear();
 
       for (final row in records) {
-        // Supabase timestamptz values are returned with UTC offset.
-        // Convert them back to local time for the app UI.
-        final startTime = DateTime.parse(row['start_time'].toString())
-            .toLocal();
+        final startTime =
+            DateTime.parse(row['start_time'].toString()).toLocal();
 
-        final stopTime = DateTime.parse(row['stop_time'].toString()).toLocal();
+        final stopTime =
+            DateTime.parse(row['stop_time'].toString()).toLocal();
 
         history.add(
           ProcessRecord(
@@ -100,10 +128,12 @@ class MachineState extends ChangeNotifier {
             startTime: startTime,
             endTime: stopTime,
             actualDurationSeconds: (row['duration'] as num).toInt(),
-            targetTemperature: (row['target_temperature'] as num).toDouble(),
+            targetTemperature:
+                (row['target_temperature'] as num).toDouble(),
             initialWeight: (row['initial_weight'] as num).toDouble(),
             finalWeight: (row['final_weight'] as num).toDouble(),
-            finalTemperature: (row['final_temperature'] as num).toDouble(),
+            finalTemperature:
+                (row['final_temperature'] as num).toDouble(),
             mode: row['mode'].toString(),
             status: row['status'].toString(),
           ),
@@ -113,18 +143,11 @@ class MachineState extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       debugPrint('Failed to load process history: $e');
-      debugPrint('History loading failed.');
     }
   }
 
-  double get progress {
-    if (processDuration <= 0) return 0;
-
-    return min(1.0, elapsedSeconds / processDuration);
-  }
-
   // ============================================================
-  // START PROCESS
+  // START PROCESS FROM APP
   // ============================================================
 
   Future<void> startProcess({
@@ -135,43 +158,52 @@ class MachineState extends ChangeNotifier {
   }) async {
     if (machineRunning) return;
 
-    // ============================================================
-    // INITIAL MACHINE SETTINGS
-    // ============================================================
+    if (!esp32Connected) {
+      throw Exception('ESP32 is not connected.');
+    }
+
+    await _esp32Service.sendCommand('system_on');
+
+    final status = await _esp32Service.getStatus();
+
+    if (status['systemRunning'] != true) {
+      throw Exception(
+        'ESP32 did not confirm that the machine is running.',
+      );
+    }
 
     targetTemperature = target;
     processDuration = duration;
     machineMode = mode;
-
     initialWeight = startingWeight;
-    currentWeight = startingWeight;
-
-    currentTemperature = 25.0;
 
     elapsedSeconds = 0;
+    _lastEsp32SystemRunning = true;
+    esp32StartSource =
+        status['startSource']?.toString() ?? 'APP';
 
-    // Keep local time internally.
-    // SupabaseService converts it to UTC before saving.
-    processStartTime = DateTime.now();
+    await _beginLocalProcess(
+      startTime: DateTime.now(),
+    );
 
-    // ============================================================
-    // START MACHINE IMMEDIATELY
-    // DO NOT WAIT FOR SUPABASE
-    // ============================================================
+    await checkEsp32Status();
+  }
 
+  // ============================================================
+  // START LOCAL PROCESS
+  // ============================================================
+
+  Future<void> _beginLocalProcess({
+    required DateTime startTime,
+  }) async {
+    if (machineRunning) return;
+
+    processStartTime = startTime;
+    elapsedSeconds = 0;
     machineRunning = true;
 
-    if (machineMode == 'Automatic') {
-      heaterOn = true;
-      fanOn = true;
-    } else {
-      heaterOn = false;
-      fanOn = false;
-    }
-
-    // ============================================================
-    // RESET CHART DATA
-    // ============================================================
+    heaterOn = machineMode == 'Automatic';
+    fanOn = machineMode == 'Automatic';
 
     temperatureData.clear();
     weightData.clear();
@@ -179,37 +211,24 @@ class MachineState extends ChangeNotifier {
 
     _addChartPoint();
 
-    // ============================================================
-    // START PROCESS TIMER
-    // ============================================================
-
     processTimer?.cancel();
-
-    processTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      _updateProcess();
-    });
-
-    // ============================================================
-    // START SENSOR SIMULATION TIMER
-    // ============================================================
+    processTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _updateProcess(),
+    );
 
     sensorTimer?.cancel();
-
-    sensorTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      _simulateSensors();
-    });
+    sensorTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => checkEsp32Status(),
+    );
 
     _notificationService.scheduleProcessDone(
       startTime: processStartTime!,
       durationSeconds: processDuration,
     );
 
-    // Update UI immediately
     notifyListeners();
-
-    // ============================================================
-    // SAVE PROCESS TO SUPABASE IN BACKGROUND
-    // ============================================================
 
     try {
       _currentProcessId = await _supabaseService.createProcess(
@@ -220,31 +239,27 @@ class MachineState extends ChangeNotifier {
         mode: machineMode,
       );
 
-      debugPrint(
-        'Process created successfully. '
-        'ID: $_currentProcessId',
-      );
+      debugPrint('Process created. ID: $_currentProcessId');
     } catch (e) {
       debugPrint('Failed to create process in Supabase: $e');
-
-      // IMPORTANT:
-      // Machine continues running even if Supabase fails.
       _currentProcessId = null;
     }
   }
 
   // ============================================================
-  // STOP PROCESS
+  // STOP PROCESS FROM APP
   // ============================================================
 
-  void stopProcess() {
-    if (!machineRunning) return;
+  Future<ProcessRecord?> stopProcess() async {
+    if (!machineRunning) return null;
 
-    finishProcess('STOPPED');
+    await _esp32Service.sendCommand('system_off');
+
+    return finishProcess('STOPPED');
   }
 
   // ============================================================
-  // UPDATE PROCESS
+  // PROCESS TIMER
   // ============================================================
 
   void _updateProcess() {
@@ -253,64 +268,185 @@ class MachineState extends ChangeNotifier {
     elapsedSeconds++;
 
     if (elapsedSeconds >= processDuration) {
-      finishProcess('COMPLETED');
+      _stopAfterTimer();
       return;
     }
 
     notifyListeners();
   }
 
-  // ============================================================
-  // SIMULATE SENSORS
-  // ============================================================
+  Future<void> _stopAfterTimer() async {
+    if (!machineRunning || _handlingEsp32Transition) return;
 
-  void _simulateSensors() {
-    if (!machineRunning) return;
+    _handlingEsp32Transition = true;
 
-    // Temperature simulation
-    if (heaterOn) {
-      if (currentTemperature < targetTemperature) {
-        currentTemperature += _random.nextDouble() * 1.5 + 0.3;
-
-        if (currentTemperature > targetTemperature) {
-          currentTemperature = targetTemperature;
-        }
-      } else {
-        currentTemperature += (_random.nextDouble() - 0.5) * 0.5;
-      }
-    } else {
-      if (currentTemperature > 25) {
-        currentTemperature -= _random.nextDouble() * 0.5;
-      }
+    try {
+      await _esp32Service.sendCommand('system_off');
+      finishProcess('COMPLETED');
+    } catch (e) {
+      debugPrint('Automatic ESP32 shutdown failed: $e');
+      processTimer?.cancel();
+      processTimer = null;
+    } finally {
+      _handlingEsp32Transition = false;
     }
+  }
 
-    // Weight simulation
-    if (fanOn && currentWeight > 0) {
-      final decrease = _random.nextDouble() * 0.015 + 0.005;
+  // ============================================================
+  // ESP32 STATUS
+  // ============================================================
 
-      currentWeight -= decrease;
+  Future<void> checkEsp32Status() async {
+    if (_checkingEsp32) return;
 
-      if (currentWeight < 0) {
-        currentWeight = 0;
+    _checkingEsp32 = true;
+
+    try {
+      final status = await _esp32Service.getStatus();
+
+      esp32Connected = true;
+
+      final esp32Running = status['systemRunning'] == true;
+
+      esp32StartSource =
+          status['startSource']?.toString() ?? 'NONE';
+
+      // Read actual relay states from ESP32.
+      humidifierRunning = status['humidifierRunning'] == true;
+      exhaustRunning = status['exhaustRunning'] == true;
+      humidifierManualStop =
+          status['humidifierManualStop'] == true;
+      exhaustIN1Active = status['exhaustIN1Active'] == true;
+
+      if (status['temperatureReceived'] == true &&
+          status['temperature'] is num) {
+        currentTemperature =
+            (status['temperature'] as num).toDouble();
+
+        _hasReceivedTemperature = true;
       }
-    }
 
-    _addChartPoint();
+      if (status['weightReceived'] == true &&
+          status['weightGrams'] is num) {
+        currentWeight =
+            (status['weightGrams'] as num).toDouble() / 1000.0;
 
-    // Save sensor reading to Supabase
-    if (_currentProcessId != null) {
-      _supabaseService
-          .addSensorReading(
-            processId: _currentProcessId!,
-            temperature: currentTemperature,
-            weight: currentWeight,
-          )
-          .catchError((error) {
-            debugPrint('Failed to save sensor reading: $error');
+        _hasReceivedWeight = true;
+      }
+
+      // Detect physical start.
+      if (esp32Running && !machineRunning) {
+        _lastEsp32SystemRunning = true;
+
+        await _beginLocalProcess(
+          startTime: DateTime.now(),
+        );
+      }
+
+      // Detect physical OFF.
+      if (!esp32Running &&
+          machineRunning &&
+          _lastEsp32SystemRunning &&
+          !_handlingEsp32Transition) {
+        _lastEsp32SystemRunning = false;
+        finishProcess('STOPPED');
+      }
+
+      if (!esp32Running) {
+        _lastEsp32SystemRunning = false;
+
+        // Main machine OFF means both relay controls are OFF.
+        humidifierRunning = false;
+        exhaustRunning = false;
+        exhaustIN1Active = false;
+      }
+
+      if (machineRunning) {
+        _addChartPoint();
+
+        if (_currentProcessId != null &&
+            _hasReceivedTemperature &&
+            _hasReceivedWeight) {
+          _supabaseService
+              .addSensorReading(
+                processId: _currentProcessId!,
+                temperature: currentTemperature!,
+                weight: currentWeight!,
+              )
+              .catchError((error) {
+            debugPrint(
+              'Failed to save sensor reading: $error',
+            );
           });
+        }
+      }
+
+      notifyListeners();
+    } catch (e) {
+      esp32Connected = false;
+      debugPrint('ESP32 status check failed: $e');
+      notifyListeners();
+    } finally {
+      _checkingEsp32 = false;
+    }
+  }
+
+  void startEsp32Polling() {
+    esp32PollingTimer?.cancel();
+
+    checkEsp32Status();
+
+    esp32PollingTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => checkEsp32Status(),
+    );
+  }
+
+  // ============================================================
+  // HUMIDIFIER / SMOKE CONTROL
+  // ============================================================
+
+  Future<void> setHumidifier(bool turnOn) async {
+    if (!relayControlsEnabled) {
+      throw Exception('Turn ON the main machine first.');
     }
 
+    await _sendRelayCommand(
+      turnOn ? 'humidifier_on' : 'humidifier_off',
+    );
+  }
+
+  // ============================================================
+  // EXHAUST FAN CONTROL
+  // ============================================================
+
+  Future<void> setExhaust(bool turnOn) async {
+    if (!relayControlsEnabled) {
+      throw Exception('Turn ON the main machine first.');
+    }
+
+    await _sendRelayCommand(
+      turnOn ? 'exhaust_on' : 'exhaust_off',
+    );
+  }
+
+  // ============================================================
+  // SEND RELAY COMMAND
+  // ============================================================
+
+  Future<void> _sendRelayCommand(String command) async {
+    if (_relayCommandInProgress) return;
+
+    _relayCommandInProgress = true;
     notifyListeners();
+
+    try {
+      await _esp32Service.sendCommand(command);
+      await checkEsp32Status();
+    } finally {
+      _relayCommandInProgress = false;
+      notifyListeners();
+    }
   }
 
   // ============================================================
@@ -318,6 +454,13 @@ class MachineState extends ChangeNotifier {
   // ============================================================
 
   void _addChartPoint() {
+    if (!_hasReceivedTemperature ||
+        !_hasReceivedWeight ||
+        currentTemperature == null ||
+        currentWeight == null) {
+      return;
+    }
+
     final now = DateTime.now();
 
     final label =
@@ -326,10 +469,8 @@ class MachineState extends ChangeNotifier {
         '${now.second.toString().padLeft(2, '0')}';
 
     chartLabels.add(label);
-
-    temperatureData.add(double.parse(currentTemperature.toStringAsFixed(1)));
-
-    weightData.add(double.parse(currentWeight.toStringAsFixed(2)));
+    temperatureData.add(currentTemperature!);
+    weightData.add(currentWeight!);
 
     if (chartLabels.length > 30) {
       chartLabels.removeAt(0);
@@ -339,7 +480,7 @@ class MachineState extends ChangeNotifier {
   }
 
   // ============================================================
-  // RESET MACHINE AFTER PROCESS
+  // RESET AFTER PROCESS
   // ============================================================
 
   void _resetAfterProcess() {
@@ -348,14 +489,14 @@ class MachineState extends ChangeNotifier {
     heaterOn = false;
     fanOn = false;
 
+    humidifierRunning = false;
+    exhaustRunning = false;
+    humidifierManualStop = false;
+    exhaustIN1Active = false;
+
     elapsedSeconds = 0;
     processStartTime = null;
 
-    // Return sensors to idle/default state
-    currentTemperature = 25.0;
-    currentWeight = initialWeight;
-
-    // Clear monitoring graphs
     temperatureData.clear();
     weightData.clear();
     chartLabels.clear();
@@ -368,11 +509,11 @@ class MachineState extends ChangeNotifier {
   ProcessRecord? finishProcess(String status) {
     if (!machineRunning) return null;
 
-    // Keep local time internally.
-    // SupabaseService converts it to UTC before saving.
     final endTime = DateTime.now();
-
     final processId = _currentProcessId;
+
+    final finalTemperature = currentTemperature ?? 0.0;
+    final finalWeight = currentWeight ?? initialWeight;
 
     final record = ProcessRecord(
       processId: processId ?? 0,
@@ -382,34 +523,29 @@ class MachineState extends ChangeNotifier {
       actualDurationSeconds: elapsedSeconds,
       targetTemperature: targetTemperature,
       initialWeight: initialWeight,
-      finalWeight: currentWeight,
+      finalWeight: finalWeight,
       mode: machineMode,
       status: status,
-      finalTemperature: currentTemperature,
+      finalTemperature: finalTemperature,
     );
 
     history.insert(0, record);
 
-    // Update completed/stopped process in Supabase
     if (processId != null) {
       _supabaseService
           .finishProcess(
             processId: processId,
             stopTime: endTime,
-            finalTemperature: currentTemperature,
-            finalWeight: currentWeight,
+            finalTemperature: finalTemperature,
+            finalWeight: finalWeight,
             weightLoss: weightLoss,
             duration: elapsedSeconds,
             status: status,
           )
           .catchError((error) {
-            debugPrint('Failed to finish process: $error');
-          });
+        debugPrint('Failed to finish process: $error');
+      });
     }
-
-    // ============================================================
-    // PROCESS NOTIFICATION
-    // ============================================================
 
     if (status == 'STOPPED') {
       _notificationService.cancelProcessDone();
@@ -417,8 +553,8 @@ class MachineState extends ChangeNotifier {
       _notificationService.showProcessStopped(
         stopTime: endTime,
         durationSeconds: elapsedSeconds,
-        finalTemperature: currentTemperature,
-        finalWeight: currentWeight,
+        finalTemperature: finalTemperature,
+        finalWeight: finalWeight,
         weightLoss: weightLoss,
       );
     }
@@ -429,22 +565,20 @@ class MachineState extends ChangeNotifier {
       _notificationService.showProcessDone(
         endTime: endTime,
         durationSeconds: elapsedSeconds,
-        finalTemperature: currentTemperature,
-        finalWeight: currentWeight,
+        finalTemperature: finalTemperature,
+        finalWeight: finalWeight,
         weightLoss: weightLoss,
       );
     }
 
     _currentProcessId = null;
 
-    // Stop timers
     processTimer?.cancel();
     sensorTimer?.cancel();
 
     processTimer = null;
     sensorTimer = null;
 
-    // Reset machine back to idle
     _resetAfterProcess();
 
     notifyListeners();
@@ -457,43 +591,38 @@ class MachineState extends ChangeNotifier {
   // ============================================================
 
   void toggleHeater() {
-    if (machineRunning && machineMode == 'Automatic') {
-      return;
-    }
+    if (machineRunning && machineMode == 'Automatic') return;
 
     heaterOn = !heaterOn;
     notifyListeners();
   }
 
   // ============================================================
-  // FAN
+  // FAN (EXISTING LOCAL CONTROL)
   // ============================================================
 
   void toggleFan() {
-    if (machineRunning && machineMode == 'Automatic') {
-      return;
-    }
+    if (machineRunning && machineMode == 'Automatic') return;
 
     fanOn = !fanOn;
     notifyListeners();
   }
 
   // ============================================================
-  // CLEAR HISTORY
+  // DELETE HISTORY
   // ============================================================
 
   Future<void> deleteHistoryRecord(int processId) async {
     try {
       await _supabaseService.deleteProcess(processId);
 
-      history.removeWhere((record) => record.processId == processId);
+      history.removeWhere(
+        (record) => record.processId == processId,
+      );
 
       notifyListeners();
-
-      debugPrint('History record deleted successfully: $processId');
     } catch (e) {
       debugPrint('Failed to delete history record: $e');
-
       rethrow;
     }
   }
@@ -518,6 +647,8 @@ class MachineState extends ChangeNotifier {
   void dispose() {
     processTimer?.cancel();
     sensorTimer?.cancel();
+    esp32PollingTimer?.cancel();
+
     super.dispose();
   }
 }

@@ -18,6 +18,7 @@ Future<void> main() async {
 
   await dotenv.load(fileName: '.env');
 
+
   await Supabase.initialize(
     url: dotenv.env['SUPABASE_URL']!,
     publishableKey: dotenv.env['SUPABASE_PUBLISHABLE_KEY']!,
@@ -531,20 +532,25 @@ class _DashboardPageState extends State<DashboardPage> {
       ),
     );
   }
-
-  Widget _drawerItem({
-    required IconData icon,
-    required String title,
-    required int index,
-  }) {
-    return ListTile(
+  
+Widget _drawerItem({
+  required IconData icon,
+  required String title,
+  required int index,
+}) {
+  return Material(
+    color: Colors.transparent,
+    borderRadius: BorderRadius.circular(12),
+    clipBehavior: Clip.antiAlias,
+    child: ListTile(
       leading: Icon(icon),
       title: Text(title),
       selected: selectedPage == index,
       selectedColor: const Color(0xFF0F766E),
       onTap: () => _selectPage(index),
-    );
-  }
+    ),
+  );
+}
 
   // ==========================================================
   // MAIN DASHBOARD
@@ -589,27 +595,31 @@ class _DashboardPageState extends State<DashboardPage> {
 
           const SizedBox(height: 18),
 
-          Row(
-            children: [
-              Expanded(
-                child: _statusCard(
-                  icon: Icons.thermostat,
-                  title: 'Temperature',
-                  value: '${machine.currentTemperature.toStringAsFixed(1)}°C',
-                ),
-              ),
-
-              const SizedBox(width: 12),
-
-              Expanded(
-                child: _statusCard(
-                  icon: Icons.scale,
-                  title: 'Weight',
-                  value: '${machine.currentWeight.toStringAsFixed(2)} kg',
-                ),
-              ),
-            ],
-          ),
+         Row(
+  children: [
+    Expanded(
+      child: _statusCard(
+        icon: Icons.thermostat,
+        title: 'Temperature',
+        value: machine.hasActualTemperature &&
+                machine.currentTemperature != null
+            ? '${machine.currentTemperature!.toStringAsFixed(1)}°C'
+            : 'No data',
+      ),
+    ),
+    const SizedBox(width: 12),
+    Expanded(
+      child: _statusCard(
+        icon: Icons.scale,
+        title: 'Weight',
+        value: machine.hasActualWeight &&
+                machine.currentWeight != null
+            ? '${machine.currentWeight!.toStringAsFixed(2)} kg'
+            : 'No data',
+      ),
+    ),
+  ],
+),
 
           const SizedBox(height: 12),
 
@@ -822,29 +832,30 @@ class _DashboardPageState extends State<DashboardPage> {
 
           const SizedBox(height: 12),
 
-          Row(
-            children: [
-              Icon(Icons.bluetooth_disabled, color: Colors.grey, size: 25),
-
-              const SizedBox(width: 12),
-
-              const Expanded(
-                child: Text(
-                  'ESP32',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-
-              Text(
-                'Not Connected',
-                style: TextStyle(
-                  color: Colors.grey.shade600,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-          ),
+         Row(
+  children: [
+    Icon(
+      machine.esp32Connected ? Icons.wifi : Icons.wifi_off,
+      color: machine.esp32Connected ? Colors.green : Colors.red,
+      size: 25,
+    ),
+    const SizedBox(width: 12),
+    const Expanded(
+      child: Text(
+        'ESP32',
+        style: TextStyle(fontWeight: FontWeight.w600),
+      ),
+    ),
+    Text(
+      machine.esp32Connected ? 'Connected' : 'Not Connected',
+      style: TextStyle(
+        color: machine.esp32Connected ? Colors.green : Colors.red,
+        fontWeight: FontWeight.bold,
+        fontSize: 13,
+      ),
+    ),
+  ],
+),
         ],
       ),
     );

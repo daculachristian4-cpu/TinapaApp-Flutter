@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 import '../services/machine_state.dart';
@@ -7,24 +8,40 @@ class MonitoringPage extends StatelessWidget {
 
   const MonitoringPage({super.key, required this.machine});
 
+  double get _currentWeight => machine.currentWeight ?? machine.initialWeight;
+
+  double get _weightLoss {
+    final loss = machine.initialWeight - _currentWeight;
+    return loss < 0 ? 0.0 : loss;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    final weightLoss = (machine.initialWeight - machine.currentWeight).clamp(
-      0.0,
-      double.infinity,
-    );
+    final temperatureAvailable =
+        machine.hasActualTemperature && machine.currentTemperature != null;
+
+    final weightAvailable =
+        machine.hasActualWeight && machine.currentWeight != null;
+
+    final temperatureValue = temperatureAvailable
+        ? '${machine.currentTemperature!.toStringAsFixed(1)}°C'
+        : 'No data';
+
+    final weightValue = weightAvailable
+        ? '${machine.currentWeight!.toStringAsFixed(2)} kg'
+        : 'No data';
+
+    final weightLossText = weightAvailable
+        ? '${_weightLoss.toStringAsFixed(2)} kg'
+        : 'No data';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ====================================================
-          // PAGE TITLE
-          // ====================================================
-
           Text(
             'Monitoring',
             style: TextStyle(
@@ -33,26 +50,16 @@ class MonitoringPage extends StatelessWidget {
               color: theme.colorScheme.onSurface,
             ),
           ),
-
           const SizedBox(height: 5),
-
           Text(
             'Real-time processing information.',
             style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
           ),
-
           const SizedBox(height: 20),
 
-          // ====================================================
-          // MACHINE STATUS
-          // ====================================================
           _machineStatusCard(context),
-
           const SizedBox(height: 14),
 
-          // ====================================================
-          // LIVE SENSOR CARDS
-          // ====================================================
           Row(
             children: [
               Expanded(
@@ -60,21 +67,19 @@ class MonitoringPage extends StatelessWidget {
                   context: context,
                   icon: Icons.thermostat,
                   title: 'Temperature',
-                  value: '${machine.currentTemperature.toStringAsFixed(1)}°C',
+                  value: temperatureValue,
                   subtitle:
                       'Target ${machine.targetTemperature.toStringAsFixed(0)}°C',
                 ),
               ),
-
               const SizedBox(width: 10),
-
               Expanded(
                 child: _liveSensorCard(
                   context: context,
                   icon: Icons.scale,
                   title: 'Weight',
-                  value: '${machine.currentWeight.toStringAsFixed(2)} kg',
-                  subtitle: 'Loss ${weightLoss.toStringAsFixed(2)} kg',
+                  value: weightValue,
+                  subtitle: 'Loss $weightLossText',
                 ),
               ),
             ],
@@ -82,9 +87,6 @@ class MonitoringPage extends StatelessWidget {
 
           const SizedBox(height: 14),
 
-          // ====================================================
-          // PROCESS TIME
-          // ====================================================
           _informationCard(
             context: context,
             icon: Icons.timer_outlined,
@@ -96,17 +98,9 @@ class MonitoringPage extends StatelessWidget {
           ),
 
           const SizedBox(height: 18),
-
-          // ====================================================
-          // PROCESS PROGRESS
-          // ====================================================
           _progressCard(context),
 
           const SizedBox(height: 18),
-
-          // ====================================================
-          // TEMPERATURE GRAPH
-          // ====================================================
           _graphCard(
             context: context,
             title: 'Temperature Monitoring',
@@ -116,10 +110,6 @@ class MonitoringPage extends StatelessWidget {
           ),
 
           const SizedBox(height: 18),
-
-          // ====================================================
-          // WEIGHT GRAPH
-          // ====================================================
           _graphCard(
             context: context,
             title: 'Weight Monitoring',
@@ -129,37 +119,25 @@ class MonitoringPage extends StatelessWidget {
           ),
 
           const SizedBox(height: 18),
-
-          // ====================================================
-          // COMPONENT STATUS
-          // ====================================================
           _componentStatusCard(context),
 
           const SizedBox(height: 18),
-
-          // ====================================================
-          // PROCESS INFORMATION
-          // ====================================================
           _processInformationCard(context),
         ],
       ),
     );
   }
 
-  // ==========================================================
-  // MACHINE STATUS
-  // ==========================================================
-
   Widget _machineStatusCard(BuildContext context) {
     final theme = Theme.of(context);
+    final running = machine.machineRunning;
 
-    final bool running = machine.machineRunning;
+    final statusColor =
+        running ? Colors.green : const Color(0xFF0F766E);
 
-    final Color statusColor = running ? Colors.green : const Color(0xFF0F766E);
+    final statusText = running ? 'MACHINE RUNNING' : 'MACHINE NORMAL';
 
-    final String statusText = running ? 'MACHINE RUNNING' : 'MACHINE NORMAL';
-
-    final String description = running
+    final description = running
         ? 'Processing is currently in progress.'
         : 'System is ready and operating normally.';
 
@@ -195,9 +173,7 @@ class MonitoringPage extends StatelessWidget {
               size: 30,
             ),
           ),
-
           const SizedBox(width: 15),
-
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -210,9 +186,7 @@ class MonitoringPage extends StatelessWidget {
                     fontWeight: FontWeight.w500,
                   ),
                 ),
-
                 const SizedBox(height: 4),
-
                 Text(
                   statusText,
                   style: TextStyle(
@@ -221,9 +195,7 @@ class MonitoringPage extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-
                 const SizedBox(height: 3),
-
                 Text(
                   description,
                   style: TextStyle(
@@ -234,9 +206,11 @@ class MonitoringPage extends StatelessWidget {
               ],
             ),
           ),
-
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 11,
+              vertical: 7,
+            ),
             decoration: BoxDecoration(
               color: statusColor.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(20),
@@ -252,9 +226,7 @@ class MonitoringPage extends StatelessWidget {
                     shape: BoxShape.circle,
                   ),
                 ),
-
                 const SizedBox(width: 6),
-
                 Text(
                   running ? 'ACTIVE' : 'NORMAL',
                   style: TextStyle(
@@ -271,10 +243,6 @@ class MonitoringPage extends StatelessWidget {
     );
   }
 
-  // ==========================================================
-  // LIVE SENSOR CARD
-  // ==========================================================
-
   Widget _liveSensorCard({
     required BuildContext context,
     required IconData icon,
@@ -289,7 +257,9 @@ class MonitoringPage extends StatelessWidget {
       decoration: BoxDecoration(
         color: theme.cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.15)),
+        border: Border.all(
+          color: theme.dividerColor.withValues(alpha: 0.15),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(
@@ -312,9 +282,7 @@ class MonitoringPage extends StatelessWidget {
             ),
             child: Icon(icon, color: const Color(0xFF0F766E)),
           ),
-
           const SizedBox(height: 12),
-
           Text(
             title,
             style: TextStyle(
@@ -322,9 +290,7 @@ class MonitoringPage extends StatelessWidget {
               fontSize: 12,
             ),
           ),
-
           const SizedBox(height: 4),
-
           Text(
             value,
             style: TextStyle(
@@ -333,9 +299,7 @@ class MonitoringPage extends StatelessWidget {
               color: theme.colorScheme.onSurface,
             ),
           ),
-
           const SizedBox(height: 3),
-
           Text(
             subtitle,
             style: TextStyle(
@@ -347,10 +311,6 @@ class MonitoringPage extends StatelessWidget {
       ),
     );
   }
-
-  // ==========================================================
-  // INFORMATION CARD
-  // ==========================================================
 
   Widget _informationCard({
     required BuildContext context,
@@ -367,7 +327,9 @@ class MonitoringPage extends StatelessWidget {
       decoration: BoxDecoration(
         color: theme.cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.15)),
+        border: Border.all(
+          color: theme.dividerColor.withValues(alpha: 0.15),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(
@@ -389,9 +351,7 @@ class MonitoringPage extends StatelessWidget {
             ),
             child: Icon(icon, color: const Color(0xFF0F766E)),
           ),
-
           const SizedBox(width: 12),
-
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -403,9 +363,7 @@ class MonitoringPage extends StatelessWidget {
                     fontSize: 12,
                   ),
                 ),
-
                 const SizedBox(height: 3),
-
                 Text(
                   value,
                   style: TextStyle(
@@ -414,9 +372,7 @@ class MonitoringPage extends StatelessWidget {
                     color: theme.colorScheme.onSurface,
                   ),
                 ),
-
                 const SizedBox(height: 2),
-
                 Text(
                   subtitle,
                   style: TextStyle(
@@ -432,13 +388,8 @@ class MonitoringPage extends StatelessWidget {
     );
   }
 
-  // ==========================================================
-  // PROCESS PROGRESS
-  // ==========================================================
-
   Widget _progressCard(BuildContext context) {
     final theme = Theme.of(context);
-
     final double progress = machine.progress.clamp(0.0, 1.0);
 
     return Container(
@@ -447,7 +398,9 @@ class MonitoringPage extends StatelessWidget {
       decoration: BoxDecoration(
         color: theme.cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.15)),
+        border: Border.all(
+          color: theme.dividerColor.withValues(alpha: 0.15),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(
@@ -463,10 +416,11 @@ class MonitoringPage extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.timelapse_outlined, color: Color(0xFF0F766E)),
-
+              const Icon(
+                Icons.timelapse_outlined,
+                color: Color(0xFF0F766E),
+              ),
               const SizedBox(width: 10),
-
               Text(
                 'Process Progress',
                 style: TextStyle(
@@ -477,13 +431,9 @@ class MonitoringPage extends StatelessWidget {
               ),
             ],
           ),
-
           const SizedBox(height: 18),
-
           LinearProgressIndicator(value: progress, minHeight: 10),
-
           const SizedBox(height: 10),
-
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -494,9 +444,10 @@ class MonitoringPage extends StatelessWidget {
                   color: theme.colorScheme.onSurface,
                 ),
               ),
-
               Text(
-                machine.machineRunning ? machine.formattedTime : 'Not running',
+                machine.machineRunning
+                    ? machine.formattedTime
+                    : 'Not running',
                 style: TextStyle(
                   color: theme.colorScheme.onSurfaceVariant,
                   fontSize: 12,
@@ -508,10 +459,6 @@ class MonitoringPage extends StatelessWidget {
       ),
     );
   }
-
-  // ==========================================================
-  // GRAPH CARD
-  // ==========================================================
 
   Widget _graphCard({
     required BuildContext context,
@@ -528,7 +475,9 @@ class MonitoringPage extends StatelessWidget {
       decoration: BoxDecoration(
         color: theme.cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.15)),
+        border: Border.all(
+          color: theme.dividerColor.withValues(alpha: 0.15),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(
@@ -545,9 +494,7 @@ class MonitoringPage extends StatelessWidget {
           Row(
             children: [
               Icon(icon, color: const Color(0xFF0F766E)),
-
               const SizedBox(width: 10),
-
               Text(
                 title,
                 style: TextStyle(
@@ -558,9 +505,7 @@ class MonitoringPage extends StatelessWidget {
               ),
             ],
           ),
-
           const SizedBox(height: 18),
-
           SizedBox(
             height: 180,
             width: double.infinity,
@@ -582,9 +527,7 @@ class MonitoringPage extends StatelessWidget {
                     child: const SizedBox.expand(),
                   ),
           ),
-
           const SizedBox(height: 12),
-
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -595,7 +538,6 @@ class MonitoringPage extends StatelessWidget {
                   fontSize: 12,
                 ),
               ),
-
               Text(
                 values.isEmpty
                     ? '--'
@@ -613,10 +555,6 @@ class MonitoringPage extends StatelessWidget {
     );
   }
 
-  // ==========================================================
-  // COMPONENT STATUS
-  // ==========================================================
-
   Widget _componentStatusCard(BuildContext context) {
     final theme = Theme.of(context);
 
@@ -626,7 +564,9 @@ class MonitoringPage extends StatelessWidget {
       decoration: BoxDecoration(
         color: theme.cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.15)),
+        border: Border.all(
+          color: theme.dividerColor.withValues(alpha: 0.15),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(
@@ -642,10 +582,11 @@ class MonitoringPage extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.settings_outlined, color: Color(0xFF0F766E)),
-
+              const Icon(
+                Icons.settings_outlined,
+                color: Color(0xFF0F766E),
+              ),
               const SizedBox(width: 10),
-
               Text(
                 'Component Status',
                 style: TextStyle(
@@ -656,22 +597,29 @@ class MonitoringPage extends StatelessWidget {
               ),
             ],
           ),
-
           const SizedBox(height: 12),
-
           _componentStatusItem(context, 'Heater', machine.heaterOn),
-
           _componentStatusItem(context, 'Fan', machine.fanOn),
-
-          _componentStatusItem(context, 'Temperature Sensor', true),
-
-          _componentStatusItem(context, 'Weight Sensor', true),
+          _componentStatusItem(
+            context,
+            'Temperature Sensor',
+            machine.hasActualTemperature,
+          ),
+          _componentStatusItem(
+            context,
+            'Weight Sensor',
+            machine.hasActualWeight,
+          ),
         ],
       ),
     );
   }
 
-  Widget _componentStatusItem(BuildContext context, String name, bool active) {
+  Widget _componentStatusItem(
+    BuildContext context,
+    String name,
+    bool active,
+  ) {
     final theme = Theme.of(context);
 
     return Padding(
@@ -683,18 +631,15 @@ class MonitoringPage extends StatelessWidget {
             size: 20,
             color: active ? Colors.green : Colors.red,
           ),
-
           const SizedBox(width: 10),
-
           Expanded(
             child: Text(
               name,
               style: TextStyle(color: theme.colorScheme.onSurface),
             ),
           ),
-
           Text(
-            active ? 'ACTIVE' : 'OFF',
+            active ? 'ACTIVE' : 'NO DATA',
             style: TextStyle(
               color: active ? Colors.green : Colors.red,
               fontWeight: FontWeight.bold,
@@ -706,17 +651,17 @@ class MonitoringPage extends StatelessWidget {
     );
   }
 
-  // ==========================================================
-  // PROCESS INFORMATION
-  // ==========================================================
-
   Widget _processInformationCard(BuildContext context) {
     final theme = Theme.of(context);
 
-    final weightLoss = (machine.initialWeight - machine.currentWeight).clamp(
-      0.0,
-      double.infinity,
-    );
+    final currentWeightText = machine.hasActualWeight &&
+            machine.currentWeight != null
+        ? '${machine.currentWeight!.toStringAsFixed(2)} kg'
+        : 'No data';
+
+    final weightLossText = machine.hasActualWeight
+        ? '${_weightLoss.toStringAsFixed(2)} kg'
+        : 'No data';
 
     return Container(
       width: double.infinity,
@@ -724,7 +669,9 @@ class MonitoringPage extends StatelessWidget {
       decoration: BoxDecoration(
         color: theme.cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.15)),
+        border: Border.all(
+          color: theme.dividerColor.withValues(alpha: 0.15),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(
@@ -740,10 +687,11 @@ class MonitoringPage extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.info_outline, color: Color(0xFF0F766E)),
-
+              const Icon(
+                Icons.info_outline,
+                color: Color(0xFF0F766E),
+              ),
               const SizedBox(width: 10),
-
               Text(
                 'Process Information',
                 style: TextStyle(
@@ -754,48 +702,44 @@ class MonitoringPage extends StatelessWidget {
               ),
             ],
           ),
-
           const SizedBox(height: 12),
-
           _processInfoRow(context, 'Process ID', '-'),
-
           _processInfoRow(context, 'Mode', machine.machineMode),
-
           _processInfoRow(
             context,
             'Target Temperature',
             '${machine.targetTemperature.toStringAsFixed(0)}°C',
           ),
-
           _processInfoRow(
             context,
             'Process Duration',
             machine.formattedProcessDuration,
           ),
-
           _processInfoRow(
             context,
             'Initial Weight',
             '${machine.initialWeight.toStringAsFixed(2)} kg',
           ),
-
           _processInfoRow(
             context,
             'Current Weight',
-            '${machine.currentWeight.toStringAsFixed(2)} kg',
+            currentWeightText,
           ),
-
           _processInfoRow(
             context,
             'Weight Loss',
-            '${weightLoss.toStringAsFixed(2)} kg',
+            weightLossText,
           ),
         ],
       ),
     );
   }
 
-  Widget _processInfoRow(BuildContext context, String label, String value) {
+  Widget _processInfoRow(
+    BuildContext context,
+    String label,
+    String value,
+  ) {
     final theme = Theme.of(context);
 
     return Padding(
@@ -805,10 +749,11 @@ class MonitoringPage extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+              style: TextStyle(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
-
           Text(
             value,
             style: TextStyle(
@@ -822,23 +767,18 @@ class MonitoringPage extends StatelessWidget {
   }
 }
 
-// ============================================================
-// LINE GRAPH PAINTER
-// ============================================================
-
 class LineChartPainter extends CustomPainter {
   final List<double> values;
   final bool isDarkMode;
 
-  LineChartPainter({required this.values, required this.isDarkMode});
+  LineChartPainter({
+    required this.values,
+    required this.isDarkMode,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     if (values.length < 2) return;
-
-    // --------------------------------------------------------
-    // GRID
-    // --------------------------------------------------------
 
     final gridPaint = Paint()
       ..color = isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200
@@ -846,16 +786,10 @@ class LineChartPainter extends CustomPainter {
 
     for (int i = 1; i < 5; i++) {
       final y = size.height * i / 5;
-
       canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
     }
 
-    // --------------------------------------------------------
-    // MIN / MAX
-    // --------------------------------------------------------
-
     double minValue = values.reduce((a, b) => a < b ? a : b);
-
     double maxValue = values.reduce((a, b) => a > b ? a : b);
 
     if ((maxValue - minValue).abs() < 0.001) {
@@ -864,10 +798,6 @@ class LineChartPainter extends CustomPainter {
     }
 
     final range = maxValue - minValue;
-
-    // --------------------------------------------------------
-    // LINE
-    // --------------------------------------------------------
 
     final linePaint = Paint()
       ..color = const Color(0xFF0F766E)
@@ -879,9 +809,7 @@ class LineChartPainter extends CustomPainter {
 
     for (int i = 0; i < values.length; i++) {
       final x = i == 0 ? 0.0 : size.width * i / (values.length - 1);
-
       final normalized = (values[i] - minValue) / range;
-
       final y = size.height - (normalized * size.height);
 
       if (i == 0) {
@@ -893,19 +821,13 @@ class LineChartPainter extends CustomPainter {
 
     canvas.drawPath(path, linePaint);
 
-    // --------------------------------------------------------
-    // POINTS
-    // --------------------------------------------------------
-
     final pointPaint = Paint()
       ..color = const Color(0xFF0F766E)
       ..style = PaintingStyle.fill;
 
     for (int i = 0; i < values.length; i++) {
       final x = i == 0 ? 0.0 : size.width * i / (values.length - 1);
-
       final normalized = (values[i] - minValue) / range;
-
       final y = size.height - (normalized * size.height);
 
       canvas.drawCircle(Offset(x, y), 3, pointPaint);
@@ -914,18 +836,13 @@ class LineChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant LineChartPainter oldDelegate) {
-    if (oldDelegate.values.length != values.length) {
-      return true;
-    }
-
-    if (oldDelegate.isDarkMode != isDarkMode) {
+    if (oldDelegate.values.length != values.length ||
+        oldDelegate.isDarkMode != isDarkMode) {
       return true;
     }
 
     for (int i = 0; i < values.length; i++) {
-      if (oldDelegate.values[i] != values[i]) {
-        return true;
-      }
+      if (oldDelegate.values[i] != values[i]) return true;
     }
 
     return false;
