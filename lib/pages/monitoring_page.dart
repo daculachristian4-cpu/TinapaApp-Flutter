@@ -1,85 +1,237 @@
 
 import 'package:flutter/material.dart';
+import 'package:fl_chart/fl_chart.dart';
 
 import '../services/machine_state.dart';
 
 class MonitoringPage extends StatelessWidget {
   final MachineState machine;
 
-  const MonitoringPage({super.key, required this.machine});
-
-  double get _currentWeight => machine.currentWeight ?? machine.initialWeight;
-
-  double get _weightLoss {
-    final loss = machine.initialWeight - _currentWeight;
-    return loss < 0 ? 0.0 : loss;
-  }
+  const MonitoringPage({
+    super.key,
+    required this.machine,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    return AnimatedBuilder(
+      animation: machine,
+      builder: (context, child) {
+        final moistureAvailable =
+            machine.hasActualChamberMoisture &&
+            machine.currentChamberMoisture != null;
 
-    final temperatureAvailable =
-        machine.hasActualTemperature && machine.currentTemperature != null;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Monitoring'),
+            centerTitle: true,
+          ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _machineStatusCard(),
 
-    final weightAvailable =
-        machine.hasActualWeight && machine.currentWeight != null;
+                const SizedBox(height: 20),
 
-    final temperatureValue = temperatureAvailable
-        ? '${machine.currentTemperature!.toStringAsFixed(1)}°C'
-        : 'No data';
+                _sectionTitle('Live Sensor Readings'),
 
-    final weightValue = weightAvailable
-        ? '${machine.currentWeight!.toStringAsFixed(2)} kg'
-        : 'No data';
+                const SizedBox(height: 12),
 
-    final weightLossText = weightAvailable
-        ? '${_weightLoss.toStringAsFixed(2)} kg'
-        : 'No data';
+                Row(
+                  children: [
+                    Expanded(
+                      child: _sensorCard(
+                        title: 'Temperature',
+                        value: machine.hasActualTemperature &&
+                                machine.currentTemperature != null
+                            ? '${machine.currentTemperature!.toStringAsFixed(1)} °C'
+                            : 'No data',
+                        icon: Icons.thermostat,
+                        color: Colors.orange,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _sensorCard(
+                        title: 'Fish Weight',
+                        value: machine.hasActualWeight &&
+                                machine.currentWeight != null
+                            ? '${machine.currentWeight!.toStringAsFixed(2)} kg'
+                            : 'No data',
+                        icon: Icons.scale,
+                        color: Colors.blue,
+                      ),
+                    ),
+                  ],
+                ),
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+                const SizedBox(height: 12),
+
+                _sensorCard(
+                  title: 'Chamber Moisture',
+                  value: moistureAvailable
+                      ? '${machine.currentChamberMoisture!.toStringAsFixed(1)} %'
+                      : 'No data',
+                  icon: Icons.water_drop,
+                  color: Colors.cyan,
+                  fullWidth: true,
+                ),
+
+                const SizedBox(height: 20),
+
+                _sectionTitle('Weight Loss Monitoring'),
+
+                const SizedBox(height: 12),
+
+                _weightLossCard(),
+
+                const SizedBox(height: 20),
+
+                _sectionTitle('Time Monitoring'),
+
+                const SizedBox(height: 12),
+
+                Row(
+                  children: [
+                    Expanded(
+                      child: _informationCard(
+                        title: 'Processing Time',
+                        value: machine.formattedTime,
+                        subtitle: 'Elapsed time',
+                        icon: Icons.timer,
+                        color: Colors.blue,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _informationCard(
+                        title: 'Heater Interval',
+                        value: machine.formattedHeaterInterval,
+                        subtitle: _heaterIntervalSubtitle(),
+                        icon: Icons.local_fire_department,
+                        color: Colors.deepOrange,
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 20),
+
+                _sectionTitle('Process Progress'),
+
+                const SizedBox(height: 12),
+
+                _progressCard(),
+
+                const SizedBox(height: 20),
+
+                _sectionTitle('Temperature Monitoring'),
+
+                const SizedBox(height: 12),
+
+                _chartCard(
+                  title: 'Temperature History',
+                  values: machine.temperatureData,
+                  labels: machine.chartLabels,
+                  color: Colors.orange,
+                  unit: '°C',
+                ),
+
+                const SizedBox(height: 20),
+
+                _sectionTitle('Weight Monitoring'),
+
+                const SizedBox(height: 12),
+
+                _chartCard(
+                  title: 'Fish Weight History',
+                  values: machine.weightData,
+                  labels: machine.chartLabels,
+                  color: Colors.blue,
+                  unit: 'kg',
+                ),
+
+                const SizedBox(height: 20),
+
+                _sectionTitle('Component Status'),
+
+                const SizedBox(height: 12),
+
+                _componentStatusCard(),
+
+                const SizedBox(height: 20),
+
+                _sectionTitle('Process Information'),
+
+                const SizedBox(height: 12),
+
+                _processInformationCard(),
+
+                const SizedBox(height: 24),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // ============================================================
+  // WEIGHT LOSS MONITORING CARD
+  // ============================================================
+
+  Widget _weightLossCard() {
+    final hasData = machine.hasWeightLossData;
+
+    final initial = machine.initialWeight;
+    final current = machine.currentWeight ?? 0;
+    final loss = machine.weightLoss;
+    final percentage = machine.weightLossPercent;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.grey.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: Colors.grey.withValues(alpha: 0.15),
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Monitoring',
+          const Text(
+            'Fish Weight Loss Summary',
             style: TextStyle(
-              fontSize: 28,
+              fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: theme.colorScheme.onSurface,
             ),
           ),
-          const SizedBox(height: 5),
-          Text(
-            'Real-time processing information.',
-            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 20),
 
-          _machineStatusCard(context),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
 
           Row(
             children: [
               Expanded(
-                child: _liveSensorCard(
-                  context: context,
-                  icon: Icons.thermostat,
-                  title: 'Temperature',
-                  value: temperatureValue,
-                  subtitle:
-                      'Target ${machine.targetTemperature.toStringAsFixed(0)}°C',
+                child: _weightMetric(
+                  'Initial Weight',
+                  hasData
+                      ? '${initial.toStringAsFixed(2)} kg'
+                      : 'No data',
+                  Colors.blue,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
-                child: _liveSensorCard(
-                  context: context,
-                  icon: Icons.scale,
-                  title: 'Weight',
-                  value: weightValue,
-                  subtitle: 'Loss $weightLossText',
+                child: _weightMetric(
+                  'Current Weight',
+                  hasData
+                      ? '${current.toStringAsFixed(2)} kg'
+                      : 'No data',
+                  Colors.green,
                 ),
               ),
             ],
@@ -87,269 +239,230 @@ class MonitoringPage extends StatelessWidget {
 
           const SizedBox(height: 14),
 
-          _informationCard(
-            context: context,
-            icon: Icons.timer_outlined,
-            title: 'Processing Time',
-            value: machine.formattedTime,
-            subtitle: machine.machineRunning
-                ? 'Process currently running'
-                : 'No active process',
+          const Divider(),
+
+          const SizedBox(height: 12),
+
+          Row(
+            children: [
+              Expanded(
+                child: _weightMetric(
+                  'Total Weight Loss',
+                  hasData
+                      ? '${loss.toStringAsFixed(2)} kg'
+                      : 'No data',
+                  Colors.red,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _weightMetric(
+                  'Weight Loss (%)',
+                  hasData
+                      ? '${percentage.toStringAsFixed(1)}%'
+                      : 'No data',
+                  Colors.deepOrange,
+                ),
+              ),
+            ],
           ),
 
           const SizedBox(height: 18),
-          _progressCard(context),
 
-          const SizedBox(height: 18),
-          _graphCard(
-            context: context,
-            title: 'Temperature Monitoring',
-            icon: Icons.thermostat,
-            values: machine.temperatureData,
-            suffix: '°C',
-          ),
+          if (hasData) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Weight Reduction',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                  ),
+                ),
+                Text(
+                  '${percentage.toStringAsFixed(1)}%',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.deepOrange,
+                  ),
+                ),
+              ],
+            ),
 
-          const SizedBox(height: 18),
-          _graphCard(
-            context: context,
-            title: 'Weight Monitoring',
-            icon: Icons.scale,
-            values: machine.weightData,
-            suffix: ' kg',
-          ),
+            const SizedBox(height: 8),
 
-          const SizedBox(height: 18),
-          _componentStatusCard(context),
-
-          const SizedBox(height: 18),
-          _processInformationCard(context),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: LinearProgressIndicator(
+                value: (percentage / 100)
+                    .clamp(0.0, 1.0)
+                    .toDouble(),
+                minHeight: 10,
+                backgroundColor: Colors.grey.withValues(alpha: 0.2),
+                valueColor:
+                    const AlwaysStoppedAnimation<Color>(
+                  Colors.deepOrange,
+                ),
+              ),
+            ),
+          ] else
+            const Text(
+              'Waiting for actual Load Cell reading...',
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey,
+              ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _machineStatusCard(BuildContext context) {
-    final theme = Theme.of(context);
-    final running = machine.machineRunning;
+  // ============================================================
+  // WEIGHT METRIC
+  // ============================================================
 
-    final statusColor =
-        running ? Colors.green : const Color(0xFF0F766E);
+  Widget _weightMetric(
+    String title,
+    String value,
+    Color color,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 12,
+            color: Colors.grey,
+          ),
+        ),
+        const SizedBox(height: 6),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
-    final statusText = running ? 'MACHINE RUNNING' : 'MACHINE NORMAL';
+  // ============================================================
+  // MACHINE STATUS
+  // ============================================================
 
-    final description = running
-        ? 'Processing is currently in progress.'
-        : 'System is ready and operating normally.';
+  Widget _machineStatusCard() {
+    final isRunning = machine.machineRunning;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: statusColor.withValues(alpha: 0.18)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: theme.brightness == Brightness.dark ? 0.20 : 0.06,
-            ),
-            blurRadius: 12,
-            offset: const Offset(0, 5),
-          ),
-        ],
+        color: isRunning
+            ? Colors.green.withValues(alpha: 0.10)
+            : Colors.grey.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isRunning ? Colors.green : Colors.grey,
+          width: 1,
+        ),
       ),
       child: Row(
         children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.10),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              running ? Icons.precision_manufacturing : Icons.verified,
-              color: statusColor,
-              size: 30,
-            ),
+          Icon(
+            isRunning
+                ? Icons.check_circle
+                : Icons.power_settings_new,
+            color: isRunning ? Colors.green : Colors.grey,
+            size: 34,
           ),
-          const SizedBox(width: 15),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Machine Condition',
+                const Text(
+                  'Machine Status',
                   style: TextStyle(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                    fontSize: 13,
+                    color: Colors.grey,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  statusText,
+                  isRunning
+                      ? 'MACHINE RUNNING'
+                      : 'MACHINE STOPPED',
                   style: TextStyle(
-                    color: statusColor,
-                    fontSize: 18,
+                    fontSize: 17,
                     fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  description,
-                  style: TextStyle(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontSize: 12,
+                    color: isRunning ? Colors.green : Colors.grey,
                   ),
                 ),
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 11,
-              vertical: 7,
-            ),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: statusColor,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  running ? 'ACTIVE' : 'NORMAL',
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          if (machine.esp32Connected)
+            const Icon(Icons.wifi, color: Colors.green)
+          else
+            const Icon(Icons.wifi_off, color: Colors.red),
         ],
       ),
     );
   }
 
-  Widget _liveSensorCard({
-    required BuildContext context,
-    required IconData icon,
-    required String title,
-    required String value,
-    required String subtitle,
-  }) {
-    final theme = Theme.of(context);
+  // ============================================================
+  // SECTION TITLE
+  // ============================================================
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: theme.dividerColor.withValues(alpha: 0.15),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: theme.brightness == Brightness.dark ? 0.20 : 0.05,
-            ),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: const Color(0xFF0F766E).withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: const Color(0xFF0F766E)),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            style: TextStyle(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontSize: 12,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            subtitle,
-            style: TextStyle(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontSize: 11,
-            ),
-          ),
-        ],
+  Widget _sectionTitle(String title) {
+    return Text(
+      title,
+      style: const TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.bold,
       ),
     );
   }
 
-  Widget _informationCard({
-    required BuildContext context,
-    required IconData icon,
+  // ============================================================
+  // SENSOR CARD
+  // ============================================================
+
+  Widget _sensorCard({
     required String title,
     required String value,
-    required String subtitle,
+    required IconData icon,
+    required Color color,
+    bool fullWidth = false,
   }) {
-    final theme = Theme.of(context);
-
     return Container(
-      width: double.infinity,
+      width: fullWidth ? double.infinity : null,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(16),
+        color: Colors.grey.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: theme.dividerColor.withValues(alpha: 0.15),
+          color: Colors.grey.withValues(alpha: 0.15),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: theme.brightness == Brightness.dark ? 0.20 : 0.05,
-            ),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       child: Row(
         children: [
           Container(
-            width: 46,
-            height: 46,
+            padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
-              color: const Color(0xFF0F766E).withValues(alpha: 0.10),
+              color: color.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, color: const Color(0xFF0F766E)),
+            child: Icon(icon, color: color, size: 25),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -358,26 +471,17 @@ class MonitoringPage extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: TextStyle(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  style: const TextStyle(
                     fontSize: 12,
+                    color: Colors.grey,
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 5),
                 Text(
                   value,
-                  style: TextStyle(
-                    fontSize: 22,
+                  style: const TextStyle(
+                    fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontSize: 11,
                   ),
                 ),
               ],
@@ -388,227 +492,334 @@ class MonitoringPage extends StatelessWidget {
     );
   }
 
-  Widget _progressCard(BuildContext context) {
-    final theme = Theme.of(context);
-    final double progress = machine.progress.clamp(0.0, 1.0);
+  // ============================================================
+  // INFORMATION CARD
+  // ============================================================
 
+  Widget _informationCard({
+    required String title,
+    required String value,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+  }) {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(16),
+        color: Colors.grey.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: theme.dividerColor.withValues(alpha: 0.15),
+          color: Colors.grey.withValues(alpha: 0.15),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: theme.brightness == Brightness.dark ? 0.20 : 0.05,
-            ),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.timelapse_outlined,
-                color: Color(0xFF0F766E),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                'Process Progress',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          LinearProgressIndicator(value: progress, minHeight: 10),
+          Icon(icon, color: color, size: 25),
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '${(progress * 100).toStringAsFixed(0)}%',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface,
-                ),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 12,
+              color: Colors.grey,
+            ),
+          ),
+          const SizedBox(height: 5),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
               ),
-              Text(
-                machine.machineRunning
-                    ? machine.formattedTime
-                    : 'Not running',
-                style: TextStyle(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  fontSize: 12,
-                ),
-              ),
-            ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: const TextStyle(
+              fontSize: 11,
+              color: Colors.grey,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _graphCard({
-    required BuildContext context,
-    required String title,
-    required IconData icon,
-    required List<double> values,
-    required String suffix,
-  }) {
-    final theme = Theme.of(context);
+  // ============================================================
+  // HEATER INTERVAL SUBTITLE
+  // ============================================================
+
+  String _heaterIntervalSubtitle() {
+    if (!machine.machineRunning) {
+      return 'Configured countdown';
+    }
+
+    if (machine.heaterIntervalFinished) {
+      return 'Heating finished - cooling phase';
+    }
+
+    return 'Remaining heating time';
+  }
+
+  // ============================================================
+  // PROCESS PROGRESS
+  // ============================================================
+
+  Widget _progressCard() {
+    final progress =
+        machine.progress.clamp(0.0, 1.0).toDouble();
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: theme.dividerColor.withValues(alpha: 0.15),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: theme.brightness == Brightness.dark ? 0.20 : 0.05,
-            ),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: Colors.grey.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(icon, color: const Color(0xFF0F766E)),
-              const SizedBox(width: 10),
+              const Text(
+                'Processing Time Progress',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               Text(
-                title,
-                style: TextStyle(
-                  fontSize: 17,
+                '${(progress * 100).toStringAsFixed(0)}%',
+                style: const TextStyle(
                   fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface,
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 10,
+              backgroundColor: Colors.grey.withValues(alpha: 0.2),
+              valueColor:
+                  const AlwaysStoppedAnimation<Color>(
+                Colors.blue,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            machine.heaterIntervalFinished
+                ? 'Heating interval finished. Temperature monitoring continues until 25°C.'
+                : 'Monitoring the active process.',
+            style: const TextStyle(
+              fontSize: 12,
+              color: Colors.grey,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // CHART CARD
+  // ============================================================
+
+  Widget _chartCard({
+    required String title,
+    required List<double> values,
+    required List<String> labels,
+    required Color color,
+    required String unit,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.grey.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 18),
           SizedBox(
             height: 180,
-            width: double.infinity,
             child: values.length < 2
-                ? Center(
+                ? const Center(
                     child: Text(
                       'Waiting for sensor data...',
-                      style: TextStyle(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontSize: 13,
-                      ),
+                      style: TextStyle(color: Colors.grey),
                     ),
                   )
-                : CustomPaint(
-                    painter: LineChartPainter(
-                      values: values,
-                      isDarkMode: theme.brightness == Brightness.dark,
+                : LineChart(
+                    LineChartData(
+                      minY: _minimumChartValue(values),
+                      maxY: _maximumChartValue(values),
+                      gridData: FlGridData(
+                        show: true,
+                        drawVerticalLine: false,
+                      ),
+                      borderData: FlBorderData(show: false),
+                      titlesData: FlTitlesData(
+                        topTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false),
+                        ),
+                        rightTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false),
+                        ),
+                        leftTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: 42,
+                            getTitlesWidget: (value, meta) {
+                              return Text(
+                                value.toStringAsFixed(0),
+                                style: const TextStyle(fontSize: 10),
+                              );
+                            },
+                          ),
+                        ),
+                        bottomTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: 25,
+                            interval: _chartLabelInterval(labels.length),
+                            getTitlesWidget: (value, meta) {
+                              final index = value.toInt();
+
+                              if (index < 0 ||
+                                  index >= labels.length) {
+                                return const SizedBox.shrink();
+                              }
+
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Text(
+                                  labels[index],
+                                  style: const TextStyle(fontSize: 9),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                      lineBarsData: [
+                        LineChartBarData(
+                          spots: List.generate(
+                            values.length,
+                            (index) => FlSpot(
+                              index.toDouble(),
+                              values[index],
+                            ),
+                          ),
+                          isCurved: true,
+                          color: color,
+                          barWidth: 3,
+                          dotData: const FlDotData(show: false),
+                          belowBarData: BarAreaData(
+                            show: true,
+                            color: color.withValues(alpha: 0.10),
+                          ),
+                        ),
+                      ],
                     ),
-                    child: const SizedBox.expand(),
                   ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Live sensor data',
-                style: TextStyle(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  fontSize: 12,
-                ),
-              ),
-              Text(
-                values.isEmpty
-                    ? '--'
-                    : '${values.last.toStringAsFixed(2)}$suffix',
-                style: const TextStyle(
-                  color: Color(0xFF0F766E),
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
+          const SizedBox(height: 8),
+          Text(
+            'Unit: $unit',
+            style: const TextStyle(
+              fontSize: 11,
+              color: Colors.grey,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _componentStatusCard(BuildContext context) {
-    final theme = Theme.of(context);
+  // ============================================================
+  // CHART HELPERS
+  // ============================================================
 
+  double _minimumChartValue(List<double> values) {
+    final minValue = values.reduce((a, b) => a < b ? a : b);
+
+    return minValue - (minValue.abs() * 0.1 + 1);
+  }
+
+  double _maximumChartValue(List<double> values) {
+    final maxValue = values.reduce((a, b) => a > b ? a : b);
+
+    return maxValue + (maxValue.abs() * 0.1 + 1);
+  }
+
+  double _chartLabelInterval(int count) {
+    if (count <= 5) return 1;
+
+    return (count / 5).ceilToDouble();
+  }
+
+  // ============================================================
+  // COMPONENT STATUS
+  // ============================================================
+
+  Widget _componentStatusCard() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: theme.dividerColor.withValues(alpha: 0.15),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: theme.brightness == Brightness.dark ? 0.20 : 0.05,
-            ),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: Colors.grey.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.settings_outlined,
-                color: Color(0xFF0F766E),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                'Component Status',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _componentStatusItem(context, 'Heater', machine.heaterOn),
-          _componentStatusItem(context, 'Fan', machine.fanOn),
           _componentStatusItem(
-            context,
+            'Heater',
+            machine.heaterOn,
+            Icons.local_fire_department,
+          ),
+          _componentStatusItem(
+            'Fan',
+            machine.fanOn,
+            Icons.air,
+          ),
+          _componentStatusItem(
+            'Exhaust',
+            machine.exhaustRunning,
+            Icons.wind_power,
+          ),
+          _componentStatusItem(
+            'Humidifier',
+            machine.humidifierRunning,
+            Icons.water,
+          ),
+          _componentStatusItem(
             'Temperature Sensor',
             machine.hasActualTemperature,
+            Icons.thermostat,
           ),
           _componentStatusItem(
-            context,
             'Weight Sensor',
             machine.hasActualWeight,
+            Icons.scale,
+          ),
+          _componentStatusItem(
+            'Chamber Moisture Sensor',
+            machine.hasActualChamberMoisture,
+            Icons.water_drop,
           ),
         ],
       ),
@@ -616,235 +827,137 @@ class MonitoringPage extends StatelessWidget {
   }
 
   Widget _componentStatusItem(
-    BuildContext context,
-    String name,
+    String title,
     bool active,
+    IconData icon,
   ) {
-    final theme = Theme.of(context);
-
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
         children: [
-          Icon(
-            active ? Icons.check_circle : Icons.cancel,
-            size: 20,
-            color: active ? Colors.green : Colors.red,
-          ),
-          const SizedBox(width: 10),
+          Icon(icon, size: 21, color: Colors.grey),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
-              name,
-              style: TextStyle(color: theme.colorScheme.onSurface),
+              title,
+              style: const TextStyle(fontSize: 13),
             ),
           ),
           Text(
-            active ? 'ACTIVE' : 'NO DATA',
+            active ? 'ACTIVE' : 'OFF',
             style: TextStyle(
-              color: active ? Colors.green : Colors.red,
+              fontSize: 11,
               fontWeight: FontWeight.bold,
-              fontSize: 12,
+              color: active ? Colors.green : Colors.grey,
             ),
+          ),
+          const SizedBox(width: 8),
+          Icon(
+            active ? Icons.check_circle : Icons.circle_outlined,
+            size: 17,
+            color: active ? Colors.green : Colors.grey,
           ),
         ],
       ),
     );
   }
 
-  Widget _processInformationCard(BuildContext context) {
-    final theme = Theme.of(context);
+  // ============================================================
+  // PROCESS INFORMATION
+  // ============================================================
 
-    final currentWeightText = machine.hasActualWeight &&
-            machine.currentWeight != null
-        ? '${machine.currentWeight!.toStringAsFixed(2)} kg'
-        : 'No data';
-
-    final weightLossText = machine.hasActualWeight
-        ? '${_weightLoss.toStringAsFixed(2)} kg'
-        : 'No data';
-
+  Widget _processInformationCard() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: theme.dividerColor.withValues(alpha: 0.15),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: theme.brightness == Brightness.dark ? 0.20 : 0.05,
-            ),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: Colors.grey.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.info_outline,
-                color: Color(0xFF0F766E),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                'Process Information',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _processInfoRow(context, 'Process ID', '-'),
-          _processInfoRow(context, 'Mode', machine.machineMode),
-          _processInfoRow(
-            context,
+          _infoRow('Process ID', '-'),
+
+          _infoRow('Machine Mode', machine.machineMode),
+
+          _infoRow(
             'Target Temperature',
-            '${machine.targetTemperature.toStringAsFixed(0)}°C',
+            '${machine.targetTemperature.toStringAsFixed(1)} °C',
           ),
-          _processInfoRow(
-            context,
+
+          _infoRow(
             'Process Duration',
             machine.formattedProcessDuration,
           ),
-          _processInfoRow(
-            context,
-            'Initial Weight',
+
+          _infoRow(
+            'Heater Interval',
+            machine.formattedHeaterInterval,
+          ),
+
+          _infoRow(
+            'Initial Fish Weight',
             '${machine.initialWeight.toStringAsFixed(2)} kg',
           ),
-          _processInfoRow(
-            context,
-            'Current Weight',
-            currentWeightText,
+
+          _infoRow(
+            'Current Fish Weight',
+            machine.hasActualWeight &&
+                    machine.currentWeight != null
+                ? '${machine.currentWeight!.toStringAsFixed(2)} kg'
+                : 'No data',
           ),
-          _processInfoRow(
-            context,
+
+          _infoRow(
             'Weight Loss',
-            weightLossText,
+            machine.hasWeightLossData
+                ? '${machine.weightLoss.toStringAsFixed(2)} kg'
+                : 'No data',
+          ),
+
+          _infoRow(
+            'Weight Loss Percentage',
+            machine.hasWeightLossData
+                ? '${machine.weightLossPercent.toStringAsFixed(1)}%'
+                : 'No data',
           ),
         ],
       ),
     );
   }
 
-  Widget _processInfoRow(
-    BuildContext context,
-    String label,
-    String value,
-  ) {
-    final theme = Theme.of(context);
+  // ============================================================
+  // INFORMATION ROW
+  // ============================================================
 
+  Widget _infoRow(String title, String value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: Text(
-              label,
-              style: TextStyle(
-                color: theme.colorScheme.onSurfaceVariant,
+              title,
+              style: const TextStyle(
+                fontSize: 13,
+                color: Colors.grey,
               ),
             ),
           ),
-          Text(
-            value,
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onSurface,
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],
       ),
     );
-  }
-}
-
-class LineChartPainter extends CustomPainter {
-  final List<double> values;
-  final bool isDarkMode;
-
-  LineChartPainter({
-    required this.values,
-    required this.isDarkMode,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (values.length < 2) return;
-
-    final gridPaint = Paint()
-      ..color = isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200
-      ..strokeWidth = 1;
-
-    for (int i = 1; i < 5; i++) {
-      final y = size.height * i / 5;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-    }
-
-    double minValue = values.reduce((a, b) => a < b ? a : b);
-    double maxValue = values.reduce((a, b) => a > b ? a : b);
-
-    if ((maxValue - minValue).abs() < 0.001) {
-      maxValue += 1;
-      minValue -= 1;
-    }
-
-    final range = maxValue - minValue;
-
-    final linePaint = Paint()
-      ..color = const Color(0xFF0F766E)
-      ..strokeWidth = 3
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    final path = Path();
-
-    for (int i = 0; i < values.length; i++) {
-      final x = i == 0 ? 0.0 : size.width * i / (values.length - 1);
-      final normalized = (values[i] - minValue) / range;
-      final y = size.height - (normalized * size.height);
-
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-
-    canvas.drawPath(path, linePaint);
-
-    final pointPaint = Paint()
-      ..color = const Color(0xFF0F766E)
-      ..style = PaintingStyle.fill;
-
-    for (int i = 0; i < values.length; i++) {
-      final x = i == 0 ? 0.0 : size.width * i / (values.length - 1);
-      final normalized = (values[i] - minValue) / range;
-      final y = size.height - (normalized * size.height);
-
-      canvas.drawCircle(Offset(x, y), 3, pointPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant LineChartPainter oldDelegate) {
-    if (oldDelegate.values.length != values.length ||
-        oldDelegate.isDarkMode != isDarkMode) {
-      return true;
-    }
-
-    for (int i = 0; i < values.length; i++) {
-      if (oldDelegate.values[i] != values[i]) return true;
-    }
-
-    return false;
   }
 }

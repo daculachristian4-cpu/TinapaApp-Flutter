@@ -21,6 +21,8 @@ class _MachineControlPageState extends State<MachineControlPage> {
   late final TextEditingController targetController;
   late final TextEditingController durationController;
   late final TextEditingController secondsController;
+  late final TextEditingController heaterMinutesController;
+  late final TextEditingController heaterSecondsController;
   late final TextEditingController weightController;
 
   String selectedMode = 'Automatic';
@@ -41,6 +43,14 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
     secondsController = TextEditingController(
       text: (machine.processDuration % 60).toString(),
+    );
+
+    heaterMinutesController = TextEditingController(
+      text: (machine.heaterIntervalDuration ~/ 60).toString(),
+    );
+
+    heaterSecondsController = TextEditingController(
+      text: (machine.heaterIntervalDuration % 60).toString(),
     );
 
     weightController = TextEditingController(
@@ -64,6 +74,8 @@ class _MachineControlPageState extends State<MachineControlPage> {
     targetController.dispose();
     durationController.dispose();
     secondsController.dispose();
+    heaterMinutesController.dispose();
+    heaterSecondsController.dispose();
     weightController.dispose();
 
     super.dispose();
@@ -142,6 +154,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
           const SizedBox(height: 20),
 
+          // TARGET TEMPERATURE
           _controlCard(
             context: context,
             title: 'Target Temperature',
@@ -159,9 +172,10 @@ class _MachineControlPageState extends State<MachineControlPage> {
             ),
           ),
 
+          // PROCESSING TIME
           _controlCard(
             context: context,
-            title: 'Process Duration',
+            title: 'Processing Time',
             child: Row(
               children: [
                 Expanded(
@@ -193,6 +207,80 @@ class _MachineControlPageState extends State<MachineControlPage> {
             ),
           ),
 
+          // HEATER INTERVAL
+          _controlCard(
+            context: context,
+            title: 'Heater Interval',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: heaterMinutesController,
+                        enabled: !machine.machineRunning,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          suffixText: 'min',
+                          border: OutlineInputBorder(),
+                          labelText: 'Minutes',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: heaterSecondsController,
+                        enabled: !machine.machineRunning,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          suffixText: 'sec',
+                          border: OutlineInputBorder(),
+                          labelText: 'Seconds',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.timer_outlined,
+                      color: Color(0xFF0F766E),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        machine.machineRunning
+                            ? 'Remaining: ${machine.formattedHeaterInterval}'
+                            : 'Set the duration of heater operation.',
+                        style: TextStyle(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (machine.heaterIntervalFinished)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Heater interval finished. Cooling phase activated.',
+                      style: TextStyle(
+                        color: Colors.green,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+
+          // INITIAL FISH WEIGHT
           _controlCard(
             context: context,
             title: 'Initial Fish Weight',
@@ -210,6 +298,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
             ),
           ),
 
+          // MACHINE MODE
           _controlCard(
             context: context,
             title: 'Machine Mode',
@@ -240,12 +329,11 @@ class _MachineControlPageState extends State<MachineControlPage> {
             ),
           ),
 
-          // EXISTING LOCAL HEATER AND FAN CONTROLS
+          // HEATER AND FAN
           _controlCard(
             context: context,
             title: 'Manual Controls',
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
@@ -271,7 +359,8 @@ class _MachineControlPageState extends State<MachineControlPage> {
                       child: ElevatedButton.icon(
                         onPressed:
                             machine.machineMode == 'Automatic' &&
-                                    machine.machineRunning
+                                    machine.machineRunning &&
+                                    !machine.heaterIntervalFinished
                                 ? null
                                 : machine.toggleFan,
                         icon: const Icon(Icons.air),
@@ -284,8 +373,9 @@ class _MachineControlPageState extends State<MachineControlPage> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'In Automatic Mode, heater and fan '
-                  'are controlled automatically.',
+                  'In Automatic Mode, the Fan activates automatically '
+                  'after the Heater Interval. You can manually control '
+                  'the Fan during the cooling phase.',
                   style: TextStyle(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontSize: 12,
@@ -295,7 +385,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
             ),
           ),
 
-          // ACTUAL ESP32 RELAY CONTROLS
+          // ESP32 RELAY CONTROLS
           _controlCard(
             context: context,
             title: 'ESP32 Relay Controls',
@@ -303,14 +393,14 @@ class _MachineControlPageState extends State<MachineControlPage> {
               children: [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  secondary: const Icon(Icons.water_drop),
+                  secondary: const Icon(Icons.cloud),
                   title: const Text(
-                    'Humidifier / Smoke',
+                    'Smoke (Humidifier)',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
                     machine.humidifierRunning
-                        ? 'Automatic sequence running'
+                        ? 'ON'
                         : machine.humidifierManualStop
                             ? 'Manually stopped'
                             : 'OFF',
@@ -325,7 +415,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
                   contentPadding: EdgeInsets.zero,
                   secondary: const Icon(Icons.air),
                   title: const Text(
-                    'Exhaust Fan',
+                    'Exhaust',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
@@ -359,6 +449,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
           const SizedBox(height: 8),
 
+          // START PROCESS
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
@@ -378,6 +469,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
           const SizedBox(height: 12),
 
+          // STOP PROCESS
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
@@ -418,7 +510,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
       await machine.setExhaust(value);
     } catch (e) {
       if (!mounted) return;
-      _showMessage('Exhaust fan command failed: $e');
+      _showMessage('Exhaust command failed: $e');
     }
   }
 
@@ -434,6 +526,12 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
     final seconds =
         int.tryParse(secondsController.text.trim());
+
+    final heaterMinutes =
+        int.tryParse(heaterMinutesController.text.trim()) ?? 0;
+
+    final heaterSeconds =
+        int.tryParse(heaterSecondsController.text.trim());
 
     final weight =
         double.tryParse(weightController.text.trim());
@@ -461,7 +559,33 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
     if (totalSeconds < 1) {
       _showMessage(
-        'Process duration must be at least 1 second.',
+        'Processing Time must be at least 1 second.',
+      );
+      return;
+    }
+
+    if (heaterMinutes < 0 || heaterMinutes > 300) {
+      _showMessage(
+        'Heater Interval minutes must be between 0 and 300.',
+      );
+      return;
+    }
+
+    if (heaterSeconds == null ||
+        heaterSeconds < 0 ||
+        heaterSeconds > 59) {
+      _showMessage(
+        'Heater Interval seconds must be between 0 and 59.',
+      );
+      return;
+    }
+
+    final totalHeaterSeconds =
+        heaterMinutes * 60 + heaterSeconds;
+
+    if (totalHeaterSeconds < 1) {
+      _showMessage(
+        'Heater Interval must be at least 1 second.',
       );
       return;
     }
@@ -477,6 +601,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
       await machine.startProcess(
         target: target,
         duration: totalSeconds,
+        heaterInterval: totalHeaterSeconds,
         mode: selectedMode,
         startingWeight: weight,
       );
@@ -486,15 +611,17 @@ class _MachineControlPageState extends State<MachineControlPage> {
       _showMessage(
         'Process started!\n'
         'Target: ${target.toStringAsFixed(0)}°C\n'
-        'Duration: ${minutes}m '
+        'Processing Time: ${minutes}m '
         '${seconds.toString().padLeft(2, '0')}s\n'
-        'Total: $totalSeconds seconds\n'
+        'Heater Interval: ${heaterMinutes}m '
+        '${heaterSeconds.toString().padLeft(2, '0')}s\n'
         'Initial Weight: ${weight.toStringAsFixed(2)} kg\n'
         'Mode: $selectedMode',
       );
 
       widget.onProcessStarted?.call();
     } catch (e) {
+      if (!mounted) return;
       _showMessage('Failed to start process: $e');
     }
   }
@@ -564,6 +691,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
         _showMessage('Process stopped.');
       }
     } catch (e) {
+      if (!mounted) return;
       _showMessage('Failed to stop machine: $e');
     }
   }

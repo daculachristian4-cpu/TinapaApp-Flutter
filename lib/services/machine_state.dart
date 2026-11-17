@@ -11,11 +11,18 @@ import 'esp32_service.dart';
 
 class MachineState extends ChangeNotifier {
   double targetTemperature = 65.0;
+
   int processDuration = 30 * 60;
+
+  int heaterIntervalDuration = 30 * 60;
+  int heaterIntervalRemaining = 30 * 60;
+  bool heaterIntervalFinished = false;
+
   String machineMode = 'Automatic';
 
   double? currentTemperature;
   double? currentWeight;
+  double? currentChamberMoisture;
 
   double initialWeight = 0.0;
 
@@ -23,7 +30,6 @@ class MachineState extends ChangeNotifier {
   bool fanOn = false;
   bool machineRunning = false;
 
-  // Actual ESP32 relay states
   bool humidifierRunning = false;
   bool exhaustRunning = false;
   bool humidifierManualStop = false;
@@ -33,6 +39,15 @@ class MachineState extends ChangeNotifier {
 
   bool get relayControlsEnabled =>
       machineRunning && esp32Connected && !_relayCommandInProgress;
+
+  bool get coolingMode =>
+      machineRunning && heaterIntervalFinished;
+
+  bool get coolingComplete =>
+      !machineRunning &&
+      heaterIntervalFinished &&
+      currentTemperature != null &&
+      currentTemperature! <= 25.0;
 
   DateTime? processStartTime;
 
@@ -60,14 +75,27 @@ class MachineState extends ChangeNotifier {
 
   bool _hasReceivedTemperature = false;
   bool _hasReceivedWeight = false;
+  bool _hasReceivedChamberMoisture = false;
 
   bool get hasActualTemperature => _hasReceivedTemperature;
   bool get hasActualWeight => _hasReceivedWeight;
+
+  bool get hasActualChamberMoisture =>
+      _hasReceivedChamberMoisture;
+
+  bool get hasWeightLossData =>
+      _hasReceivedWeight &&
+      currentWeight != null &&
+      initialWeight > 0;
 
   final NotificationService _notificationService =
       NotificationService.instance;
 
   int? _currentProcessId;
+
+  // ============================================================
+  // WEIGHT LOSS
+  // ============================================================
 
   double get weightLoss {
     final weight = currentWeight ?? initialWeight;
@@ -79,6 +107,10 @@ class MachineState extends ChangeNotifier {
     if (initialWeight <= 0) return 0;
     return (weightLoss / initialWeight) * 100;
   }
+
+  // ============================================================
+  // FORMATTED VALUES
+  // ============================================================
 
   String get formattedTime {
     final minutes = elapsedSeconds ~/ 60;
@@ -93,6 +125,23 @@ class MachineState extends ChangeNotifier {
     final seconds = processDuration % 60;
 
     return '${minutes}m ${seconds.toString().padLeft(2, '0')}s';
+  }
+
+  String get formattedHeaterInterval {
+    final minutes = heaterIntervalRemaining ~/ 60;
+    final seconds = heaterIntervalRemaining % 60;
+
+    return '${minutes.toString().padLeft(2, '0')}:'
+        '${seconds.toString().padLeft(2, '0')}';
+  }
+
+  String get formattedChamberMoisture {
+    if (!hasActualChamberMoisture ||
+        currentChamberMoisture == null) {
+      return 'No data';
+    }
+
+    return '${currentChamberMoisture!.toStringAsFixed(1)}%';
   }
 
   double get progress {
@@ -110,7 +159,8 @@ class MachineState extends ChangeNotifier {
 
   Future<void> loadHistory() async {
     try {
-      final records = await _supabaseService.fetchProcessHistory();
+      final records =
+          await _supabaseService.fetchProcessHistory();
 
       history.clear();
 
@@ -130,8 +180,10 @@ class MachineState extends ChangeNotifier {
             actualDurationSeconds: (row['duration'] as num).toInt(),
             targetTemperature:
                 (row['target_temperature'] as num).toDouble(),
-            initialWeight: (row['initial_weight'] as num).toDouble(),
-            finalWeight: (row['final_weight'] as num).toDouble(),
+            initialWeight:
+                (row['initial_weight'] as num).toDouble(),
+            finalWeight:
+                (row['final_weight'] as num).toDouble(),
             finalTemperature:
                 (row['final_temperature'] as num).toDouble(),
             mode: row['mode'].toString(),
@@ -147,12 +199,13 @@ class MachineState extends ChangeNotifier {
   }
 
   // ============================================================
-  // START PROCESS FROM APP
+  // START PROCESS
   // ============================================================
 
   Future<void> startProcess({
     required double target,
     required int duration,
+    required int heaterInterval,
     required String mode,
     required double startingWeight,
   }) async {
@@ -174,11 +227,17 @@ class MachineState extends ChangeNotifier {
 
     targetTemperature = target;
     processDuration = duration;
+
+    heaterIntervalDuration = heaterInterval;
+    heaterIntervalRemaining = heaterInterval;
+    heaterIntervalFinished = false;
+
     machineMode = mode;
     initialWeight = startingWeight;
 
     elapsedSeconds = 0;
     _lastEsp32SystemRunning = true;
+
     esp32StartSource =
         status['startSource']?.toString() ?? 'APP';
 
@@ -190,7 +249,7 @@ class MachineState extends ChangeNotifier {
   }
 
   // ============================================================
-  // START LOCAL PROCESS
+  // BEGIN LOCAL PROCESS
   // ============================================================
 
   Future<void> _beginLocalProcess({
@@ -202,8 +261,11 @@ class MachineState extends ChangeNotifier {
     elapsedSeconds = 0;
     machineRunning = true;
 
+    heaterIntervalRemaining = heaterIntervalDuration;
+    heaterIntervalFinished = false;
+
     heaterOn = machineMode == 'Automatic';
-    fanOn = machineMode == 'Automatic';
+    fanOn = false;
 
     temperatureData.clear();
     weightData.clear();
@@ -212,26 +274,24 @@ class MachineState extends ChangeNotifier {
     _addChartPoint();
 
     processTimer?.cancel();
+
     processTimer = Timer.periodic(
       const Duration(seconds: 1),
       (_) => _updateProcess(),
     );
 
     sensorTimer?.cancel();
+
     sensorTimer = Timer.periodic(
       const Duration(seconds: 2),
       (_) => checkEsp32Status(),
     );
 
-    _notificationService.scheduleProcessDone(
-      startTime: processStartTime!,
-      durationSeconds: processDuration,
-    );
-
     notifyListeners();
 
     try {
-      _currentProcessId = await _supabaseService.createProcess(
+      _currentProcessId =
+          await _supabaseService.createProcess(
         startTime: processStartTime!,
         targetTemperature: targetTemperature,
         initialWeight: initialWeight,
@@ -241,19 +301,21 @@ class MachineState extends ChangeNotifier {
 
       debugPrint('Process created. ID: $_currentProcessId');
     } catch (e) {
-      debugPrint('Failed to create process in Supabase: $e');
+      debugPrint('Failed to create process: $e');
       _currentProcessId = null;
     }
   }
 
   // ============================================================
-  // STOP PROCESS FROM APP
+  // STOP PROCESS MANUALLY
   // ============================================================
 
   Future<ProcessRecord?> stopProcess() async {
     if (!machineRunning) return null;
 
     await _esp32Service.sendCommand('system_off');
+
+    _lastEsp32SystemRunning = false;
 
     return finishProcess('STOPPED');
   }
@@ -267,28 +329,46 @@ class MachineState extends ChangeNotifier {
 
     elapsedSeconds++;
 
-    if (elapsedSeconds >= processDuration) {
-      _stopAfterTimer();
-      return;
+    if (!heaterIntervalFinished &&
+        machineMode == 'Automatic') {
+      if (heaterIntervalRemaining > 0) {
+        heaterIntervalRemaining--;
+      }
+
+      if (heaterIntervalRemaining <= 0) {
+        heaterIntervalRemaining = 0;
+        _finishHeaterInterval();
+      }
     }
 
     notifyListeners();
   }
 
-  Future<void> _stopAfterTimer() async {
-    if (!machineRunning || _handlingEsp32Transition) return;
+  // ============================================================
+  // HEATER INTERVAL FINISHED - START COOLING
+  // ============================================================
 
-    _handlingEsp32Transition = true;
+  void _finishHeaterInterval() {
+    if (heaterIntervalFinished) return;
 
-    try {
-      await _esp32Service.sendCommand('system_off');
-      finishProcess('COMPLETED');
-    } catch (e) {
-      debugPrint('Automatic ESP32 shutdown failed: $e');
-      processTimer?.cancel();
-      processTimer = null;
-    } finally {
-      _handlingEsp32Transition = false;
+    heaterIntervalFinished = true;
+
+    // Heater OFF.
+    heaterOn = false;
+
+    // Fan ON for cooling.
+    fanOn = true;
+
+    notifyListeners();
+
+    if (esp32Connected && machineRunning) {
+      setFan(true).catchError((error) {
+        debugPrint('Automatic fan activation failed: $error');
+      });
+
+      setExhaust(true).catchError((error) {
+        debugPrint('Automatic exhaust activation failed: $error');
+      });
     }
   }
 
@@ -306,18 +386,30 @@ class MachineState extends ChangeNotifier {
 
       esp32Connected = true;
 
-      final esp32Running = status['systemRunning'] == true;
+      final esp32Running =
+          status['systemRunning'] == true;
 
       esp32StartSource =
           status['startSource']?.toString() ?? 'NONE';
 
-      // Read actual relay states from ESP32.
-      humidifierRunning = status['humidifierRunning'] == true;
-      exhaustRunning = status['exhaustRunning'] == true;
+      humidifierRunning =
+          status['humidifierRunning'] == true;
+
+      exhaustRunning =
+          status['exhaustRunning'] == true;
+
       humidifierManualStop =
           status['humidifierManualStop'] == true;
-      exhaustIN1Active = status['exhaustIN1Active'] == true;
 
+      exhaustIN1Active =
+          status['exhaustIN1Active'] == true;
+
+      // FAN STATUS
+      if (status['fanRunning'] is bool) {
+        fanOn = status['fanRunning'] == true;
+      }
+
+      // TEMPERATURE
       if (status['temperatureReceived'] == true &&
           status['temperature'] is num) {
         currentTemperature =
@@ -326,6 +418,7 @@ class MachineState extends ChangeNotifier {
         _hasReceivedTemperature = true;
       }
 
+      // WEIGHT: grams to kilograms
       if (status['weightReceived'] == true &&
           status['weightGrams'] is num) {
         currentWeight =
@@ -334,7 +427,15 @@ class MachineState extends ChangeNotifier {
         _hasReceivedWeight = true;
       }
 
-      // Detect physical start.
+      // DHT22 CHAMBER MOISTURE
+      if (status['chamberMoisture'] is num) {
+        currentChamberMoisture =
+            (status['chamberMoisture'] as num).toDouble();
+
+        _hasReceivedChamberMoisture = true;
+      }
+
+      // PHYSICAL START
       if (esp32Running && !machineRunning) {
         _lastEsp32SystemRunning = true;
 
@@ -343,7 +444,7 @@ class MachineState extends ChangeNotifier {
         );
       }
 
-      // Detect physical OFF.
+      // PHYSICAL OFF
       if (!esp32Running &&
           machineRunning &&
           _lastEsp32SystemRunning &&
@@ -355,9 +456,9 @@ class MachineState extends ChangeNotifier {
       if (!esp32Running) {
         _lastEsp32SystemRunning = false;
 
-        // Main machine OFF means both relay controls are OFF.
         humidifierRunning = false;
         exhaustRunning = false;
+        fanOn = false;
         exhaustIN1Active = false;
       }
 
@@ -374,22 +475,76 @@ class MachineState extends ChangeNotifier {
                 weight: currentWeight!,
               )
               .catchError((error) {
-            debugPrint(
-              'Failed to save sensor reading: $error',
-            );
+            debugPrint('Failed to save sensor reading: $error');
           });
+        }
+
+        // AUTOMATIC COOLING COMPLETION
+        // Heater interval must be finished first.
+        // Actual temperature must be 25°C or below.
+        if (heaterIntervalFinished &&
+            _hasReceivedTemperature &&
+            currentTemperature != null &&
+            currentTemperature! <= 25.0 &&
+            !_handlingEsp32Transition) {
+          await _completeAtTargetTemperature();
         }
       }
 
       notifyListeners();
     } catch (e) {
       esp32Connected = false;
+
       debugPrint('ESP32 status check failed: $e');
+
       notifyListeners();
     } finally {
       _checkingEsp32 = false;
     }
   }
+
+  // ============================================================
+  // AUTOMATIC COMPLETION AT 25°C
+  // ============================================================
+
+  Future<void> _completeAtTargetTemperature() async {
+    if (!machineRunning || _handlingEsp32Transition) {
+      return;
+    }
+
+    if (!heaterIntervalFinished ||
+        !_hasReceivedTemperature ||
+        currentTemperature == null ||
+        currentTemperature! > 25.0) {
+      return;
+    }
+
+    _handlingEsp32Transition = true;
+
+    try {
+      // Explicitly turn OFF cooling relays.
+      await _esp32Service.sendCommand('fan_off');
+      await _esp32Service.sendCommand('exhaust_off');
+
+      fanOn = false;
+      exhaustRunning = false;
+
+      // Then turn OFF the machine.
+      await _esp32Service.sendCommand('system_off');
+
+      _lastEsp32SystemRunning = false;
+
+      finishProcess('COMPLETED');
+    } catch (e) {
+      debugPrint('Automatic cooling shutdown failed: $e');
+    } finally {
+      _handlingEsp32Transition = false;
+    }
+  }
+
+  // ============================================================
+  // ESP32 POLLING
+  // ============================================================
 
   void startEsp32Polling() {
     esp32PollingTimer?.cancel();
@@ -403,7 +558,7 @@ class MachineState extends ChangeNotifier {
   }
 
   // ============================================================
-  // HUMIDIFIER / SMOKE CONTROL
+  // HUMIDIFIER CONTROL
   // ============================================================
 
   Future<void> setHumidifier(bool turnOn) async {
@@ -417,7 +572,21 @@ class MachineState extends ChangeNotifier {
   }
 
   // ============================================================
-  // EXHAUST FAN CONTROL
+  // FAN CONTROL
+  // ============================================================
+
+  Future<void> setFan(bool turnOn) async {
+    if (!relayControlsEnabled) {
+      throw Exception('Turn ON the main machine first.');
+    }
+
+    await _sendRelayCommand(
+      turnOn ? 'fan_on' : 'fan_off',
+    );
+  }
+
+  // ============================================================
+  // EXHAUST CONTROL
   // ============================================================
 
   Future<void> setExhaust(bool turnOn) async {
@@ -469,6 +638,7 @@ class MachineState extends ChangeNotifier {
         '${now.second.toString().padLeft(2, '0')}';
 
     chartLabels.add(label);
+
     temperatureData.add(currentTemperature!);
     weightData.add(currentWeight!);
 
@@ -488,6 +658,9 @@ class MachineState extends ChangeNotifier {
 
     heaterOn = false;
     fanOn = false;
+
+    heaterIntervalRemaining = 0;
+    heaterIntervalFinished = false;
 
     humidifierRunning = false;
     exhaustRunning = false;
@@ -587,22 +760,28 @@ class MachineState extends ChangeNotifier {
   }
 
   // ============================================================
-  // HEATER
+  // HEATER CONTROL
   // ============================================================
 
   void toggleHeater() {
-    if (machineRunning && machineMode == 'Automatic') return;
+    if (machineRunning && machineMode == 'Automatic') {
+      return;
+    }
 
     heaterOn = !heaterOn;
     notifyListeners();
   }
 
   // ============================================================
-  // FAN (EXISTING LOCAL CONTROL)
+  // FAN CONTROL
   // ============================================================
 
   void toggleFan() {
-    if (machineRunning && machineMode == 'Automatic') return;
+    if (machineRunning &&
+        machineMode == 'Automatic' &&
+        !heaterIntervalFinished) {
+      return;
+    }
 
     fanOn = !fanOn;
     notifyListeners();
@@ -622,7 +801,7 @@ class MachineState extends ChangeNotifier {
 
       notifyListeners();
     } catch (e) {
-      debugPrint('Failed to delete history record: $e');
+      debugPrint('Failed to delete process record: $e');
       rethrow;
     }
   }
@@ -633,7 +812,14 @@ class MachineState extends ChangeNotifier {
 
   void resetSettings() {
     targetTemperature = 65;
+
     processDuration = 30 * 60;
+
+    heaterIntervalDuration = 30 * 60;
+    heaterIntervalRemaining = 30 * 60;
+
+    heaterIntervalFinished = false;
+
     machineMode = 'Automatic';
 
     notifyListeners();
