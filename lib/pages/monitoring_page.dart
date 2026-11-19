@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 
@@ -7,10 +6,7 @@ import '../services/machine_state.dart';
 class MonitoringPage extends StatelessWidget {
   final MachineState machine;
 
-  const MonitoringPage({
-    super.key,
-    required this.machine,
-  });
+  const MonitoringPage({super.key, required this.machine});
 
   @override
   Widget build(BuildContext context) {
@@ -22,10 +18,7 @@ class MonitoringPage extends StatelessWidget {
             machine.currentChamberMoisture != null;
 
         return Scaffold(
-          appBar: AppBar(
-            title: const Text('Monitoring'),
-            centerTitle: true,
-          ),
+          appBar: AppBar(title: const Text('Monitoring'), centerTitle: true),
           body: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -44,7 +37,8 @@ class MonitoringPage extends StatelessWidget {
                     Expanded(
                       child: _sensorCard(
                         title: 'Temperature',
-                        value: machine.hasActualTemperature &&
+                        value:
+                            machine.hasActualTemperature &&
                                 machine.currentTemperature != null
                             ? '${machine.currentTemperature!.toStringAsFixed(1)} °C'
                             : 'No data',
@@ -56,7 +50,8 @@ class MonitoringPage extends StatelessWidget {
                     Expanded(
                       child: _sensorCard(
                         title: 'Fish Weight',
-                        value: machine.hasActualWeight &&
+                        value:
+                            machine.hasActualWeight &&
                                 machine.currentWeight != null
                             ? '${machine.currentWeight!.toStringAsFixed(2)} kg'
                             : 'No data',
@@ -196,19 +191,14 @@ class MonitoringPage extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.grey.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: Colors.grey.withValues(alpha: 0.15),
-        ),
+        border: Border.all(color: Colors.grey.withValues(alpha: 0.15)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
             'Fish Weight Loss Summary',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
 
           const SizedBox(height: 16),
@@ -218,9 +208,7 @@ class MonitoringPage extends StatelessWidget {
               Expanded(
                 child: _weightMetric(
                   'Initial Weight',
-                  hasData
-                      ? '${initial.toStringAsFixed(2)} kg'
-                      : 'No data',
+                  hasData ? '${initial.toStringAsFixed(2)} kg' : 'No data',
                   Colors.blue,
                 ),
               ),
@@ -228,9 +216,7 @@ class MonitoringPage extends StatelessWidget {
               Expanded(
                 child: _weightMetric(
                   'Current Weight',
-                  hasData
-                      ? '${current.toStringAsFixed(2)} kg'
-                      : 'No data',
+                  hasData ? '${current.toStringAsFixed(2)} kg' : 'No data',
                   Colors.green,
                 ),
               ),
@@ -248,9 +234,7 @@ class MonitoringPage extends StatelessWidget {
               Expanded(
                 child: _weightMetric(
                   'Total Weight Loss',
-                  hasData
-                      ? '${loss.toStringAsFixed(2)} kg'
-                      : 'No data',
+                  hasData ? '${loss.toStringAsFixed(2)} kg' : 'No data',
                   Colors.red,
                 ),
               ),
@@ -258,9 +242,7 @@ class MonitoringPage extends StatelessWidget {
               Expanded(
                 child: _weightMetric(
                   'Weight Loss (%)',
-                  hasData
-                      ? '${percentage.toStringAsFixed(1)}%'
-                      : 'No data',
+                  hasData ? '${percentage.toStringAsFixed(1)}%' : 'No data',
                   Colors.deepOrange,
                 ),
               ),
@@ -275,10 +257,7 @@ class MonitoringPage extends StatelessWidget {
               children: [
                 const Text(
                   'Weight Reduction',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
-                  ),
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
                 ),
                 Text(
                   '${percentage.toStringAsFixed(1)}%',
@@ -295,13 +274,10 @@ class MonitoringPage extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: LinearProgressIndicator(
-                value: (percentage / 100)
-                    .clamp(0.0, 1.0)
-                    .toDouble(),
+                value: (percentage / 100).clamp(0.0, 1.0).toDouble(),
                 minHeight: 10,
                 backgroundColor: Colors.grey.withValues(alpha: 0.2),
-                valueColor:
-                    const AlwaysStoppedAnimation<Color>(
+                valueColor: const AlwaysStoppedAnimation<Color>(
                   Colors.deepOrange,
                 ),
               ),
@@ -309,10 +285,7 @@ class MonitoringPage extends StatelessWidget {
           ] else
             const Text(
               'Waiting for actual Load Cell reading...',
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.grey,
-              ),
+              style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
         ],
       ),
@@ -323,21 +296,11 @@ class MonitoringPage extends StatelessWidget {
   // WEIGHT METRIC
   // ============================================================
 
-  Widget _weightMetric(
-    String title,
-    String value,
-    Color color,
-  ) {
+  Widget _weightMetric(String title, String value, Color color) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 12,
-            color: Colors.grey,
-          ),
-        ),
+        Text(title, style: const TextStyle(fontSize: 12, color: Colors.grey)),
         const SizedBox(height: 6),
         FittedBox(
           fit: BoxFit.scaleDown,
@@ -378,9 +341,7 @@ class MonitoringPage extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            isRunning
-                ? Icons.check_circle
-                : Icons.power_settings_new,
+            isRunning ? Icons.check_circle : Icons.power_settings_new,
             color: isRunning ? Colors.green : Colors.grey,
             size: 34,
           ),
@@ -391,16 +352,11 @@ class MonitoringPage extends StatelessWidget {
               children: [
                 const Text(
                   'Machine Status',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Colors.grey,
-                  ),
+                  style: TextStyle(fontSize: 13, color: Colors.grey),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  isRunning
-                      ? 'MACHINE RUNNING'
-                      : 'MACHINE STOPPED',
+                  isRunning ? 'MACHINE RUNNING' : 'MACHINE STOPPED',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
@@ -426,10 +382,7 @@ class MonitoringPage extends StatelessWidget {
   Widget _sectionTitle(String title) {
     return Text(
       title,
-      style: const TextStyle(
-        fontSize: 17,
-        fontWeight: FontWeight.bold,
-      ),
+      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
     );
   }
 
@@ -450,9 +403,7 @@ class MonitoringPage extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.grey.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: Colors.grey.withValues(alpha: 0.15),
-        ),
+        border: Border.all(color: Colors.grey.withValues(alpha: 0.15)),
       ),
       child: Row(
         children: [
@@ -471,10 +422,7 @@ class MonitoringPage extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey,
-                  ),
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
                 ),
                 const SizedBox(height: 5),
                 Text(
@@ -508,41 +456,27 @@ class MonitoringPage extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.grey.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: Colors.grey.withValues(alpha: 0.15),
-        ),
+        border: Border.all(color: Colors.grey.withValues(alpha: 0.15)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, color: color, size: 25),
           const SizedBox(height: 10),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 12,
-              color: Colors.grey,
-            ),
-          ),
+          Text(title, style: const TextStyle(fontSize: 12, color: Colors.grey)),
           const SizedBox(height: 5),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
               value,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
           ),
           const SizedBox(height: 4),
           Text(
             subtitle,
-            style: const TextStyle(
-              fontSize: 11,
-              color: Colors.grey,
-            ),
+            style: const TextStyle(fontSize: 11, color: Colors.grey),
           ),
         ],
       ),
@@ -570,8 +504,7 @@ class MonitoringPage extends StatelessWidget {
   // ============================================================
 
   Widget _progressCard() {
-    final progress =
-        machine.progress.clamp(0.0, 1.0).toDouble();
+    final progress = machine.progress.clamp(0.0, 1.0).toDouble();
 
     return Container(
       width: double.infinity,
@@ -592,9 +525,7 @@ class MonitoringPage extends StatelessWidget {
               ),
               Text(
                 '${(progress * 100).toStringAsFixed(0)}%',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ],
           ),
@@ -605,21 +536,15 @@ class MonitoringPage extends StatelessWidget {
               value: progress,
               minHeight: 10,
               backgroundColor: Colors.grey.withValues(alpha: 0.2),
-              valueColor:
-                  const AlwaysStoppedAnimation<Color>(
-                Colors.blue,
-              ),
+              valueColor: const AlwaysStoppedAnimation<Color>(Colors.blue),
             ),
           ),
           const SizedBox(height: 12),
           Text(
             machine.heaterIntervalFinished
-                ? 'Heating interval finished. Temperature monitoring continues until 25°C.'
+                ? 'Heating interval finished. Temperature monitoring continues until the required cooling temperature of 35°C.'
                 : 'Monitoring the active process.',
-            style: const TextStyle(
-              fontSize: 12,
-              color: Colors.grey,
-            ),
+            style: const TextStyle(fontSize: 12, color: Colors.grey),
           ),
         ],
       ),
@@ -637,6 +562,13 @@ class MonitoringPage extends StatelessWidget {
     required Color color,
     required String unit,
   }) {
+    final chartCount = values.length < labels.length
+        ? values.length
+        : labels.length;
+
+    final chartValues = values.take(chartCount).toList();
+    final chartLabels = labels.take(chartCount).toList();
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -647,16 +579,11 @@ class MonitoringPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 18),
           SizedBox(
             height: 180,
-            child: values.length < 2
+            child: chartValues.length < 2
                 ? const Center(
                     child: Text(
                       'Waiting for sensor data...',
@@ -665,12 +592,9 @@ class MonitoringPage extends StatelessWidget {
                   )
                 : LineChart(
                     LineChartData(
-                      minY: _minimumChartValue(values),
-                      maxY: _maximumChartValue(values),
-                      gridData: FlGridData(
-                        show: true,
-                        drawVerticalLine: false,
-                      ),
+                      minY: _minimumChartValue(chartValues),
+                      maxY: _maximumChartValue(chartValues),
+                      gridData: FlGridData(show: true, drawVerticalLine: false),
                       borderData: FlBorderData(show: false),
                       titlesData: FlTitlesData(
                         topTitles: const AxisTitles(
@@ -695,19 +619,18 @@ class MonitoringPage extends StatelessWidget {
                           sideTitles: SideTitles(
                             showTitles: true,
                             reservedSize: 25,
-                            interval: _chartLabelInterval(labels.length),
+                            interval: _chartLabelInterval(chartLabels.length),
                             getTitlesWidget: (value, meta) {
                               final index = value.toInt();
 
-                              if (index < 0 ||
-                                  index >= labels.length) {
+                              if (index < 0 || index >= chartLabels.length) {
                                 return const SizedBox.shrink();
                               }
 
                               return Padding(
                                 padding: const EdgeInsets.only(top: 8),
                                 child: Text(
-                                  labels[index],
+                                  chartLabels[index],
                                   style: const TextStyle(fontSize: 9),
                                 ),
                               );
@@ -718,11 +641,9 @@ class MonitoringPage extends StatelessWidget {
                       lineBarsData: [
                         LineChartBarData(
                           spots: List.generate(
-                            values.length,
-                            (index) => FlSpot(
-                              index.toDouble(),
-                              values[index],
-                            ),
+                            chartValues.length,
+                            (index) =>
+                                FlSpot(index.toDouble(), chartValues[index]),
                           ),
                           isCurved: true,
                           color: color,
@@ -740,10 +661,7 @@ class MonitoringPage extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             'Unit: $unit',
-            style: const TextStyle(
-              fontSize: 11,
-              color: Colors.grey,
-            ),
+            style: const TextStyle(fontSize: 11, color: Colors.grey),
           ),
         ],
       ),
@@ -791,11 +709,7 @@ class MonitoringPage extends StatelessWidget {
             machine.heaterOn,
             Icons.local_fire_department,
           ),
-          _componentStatusItem(
-            'Fan',
-            machine.fanOn,
-            Icons.air,
-          ),
+          _componentStatusItem('Fan', machine.fanOn, Icons.air),
           _componentStatusItem(
             'Exhaust',
             machine.exhaustRunning,
@@ -806,20 +720,24 @@ class MonitoringPage extends StatelessWidget {
             machine.humidifierRunning,
             Icons.water,
           ),
+          const Divider(),
           _componentStatusItem(
             'Temperature Sensor',
             machine.hasActualTemperature,
             Icons.thermostat,
+            availableLabel: true,
           ),
           _componentStatusItem(
             'Weight Sensor',
             machine.hasActualWeight,
             Icons.scale,
+            availableLabel: true,
           ),
           _componentStatusItem(
             'Chamber Moisture Sensor',
             machine.hasActualChamberMoisture,
             Icons.water_drop,
+            availableLabel: true,
           ),
         ],
       ),
@@ -829,33 +747,35 @@ class MonitoringPage extends StatelessWidget {
   Widget _componentStatusItem(
     String title,
     bool active,
-    IconData icon,
-  ) {
+    IconData icon, {
+    bool availableLabel = false,
+  }) {
+    final statusText = availableLabel
+        ? (active ? 'AVAILABLE' : 'NO DATA')
+        : (active ? 'ON' : 'OFF');
+
+    final statusColor = active ? Colors.green : Colors.grey;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
         children: [
           Icon(icon, size: 21, color: Colors.grey),
           const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(fontSize: 13),
-            ),
-          ),
+          Expanded(child: Text(title, style: const TextStyle(fontSize: 13))),
           Text(
-            active ? 'ACTIVE' : 'OFF',
+            statusText,
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.bold,
-              color: active ? Colors.green : Colors.grey,
+              color: statusColor,
             ),
           ),
           const SizedBox(width: 8),
           Icon(
             active ? Icons.check_circle : Icons.circle_outlined,
             size: 17,
-            color: active ? Colors.green : Colors.grey,
+            color: statusColor,
           ),
         ],
       ),
@@ -876,7 +796,7 @@ class MonitoringPage extends StatelessWidget {
       ),
       child: Column(
         children: [
-          _infoRow('Process ID', '-'),
+          _infoRow('Process ID', machine.currentProcessId?.toString() ?? '-'),
 
           _infoRow('Machine Mode', machine.machineMode),
 
@@ -885,15 +805,9 @@ class MonitoringPage extends StatelessWidget {
             '${machine.targetTemperature.toStringAsFixed(1)} °C',
           ),
 
-          _infoRow(
-            'Process Duration',
-            machine.formattedProcessDuration,
-          ),
+          _infoRow('Process Duration', machine.formattedProcessDuration),
 
-          _infoRow(
-            'Heater Interval',
-            machine.formattedHeaterInterval,
-          ),
+          _infoRow('Heater Interval', machine.formattedHeaterInterval),
 
           _infoRow(
             'Initial Fish Weight',
@@ -902,8 +816,7 @@ class MonitoringPage extends StatelessWidget {
 
           _infoRow(
             'Current Fish Weight',
-            machine.hasActualWeight &&
-                    machine.currentWeight != null
+            machine.hasActualWeight && machine.currentWeight != null
                 ? '${machine.currentWeight!.toStringAsFixed(2)} kg'
                 : 'No data',
           ),
@@ -939,10 +852,7 @@ class MonitoringPage extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(
-                fontSize: 13,
-                color: Colors.grey,
-              ),
+              style: const TextStyle(fontSize: 13, color: Colors.grey),
             ),
           ),
           const SizedBox(width: 12),
@@ -950,10 +860,7 @@ class MonitoringPage extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
             ),
           ),
         ],

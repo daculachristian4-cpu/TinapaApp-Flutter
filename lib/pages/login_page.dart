@@ -22,14 +22,23 @@ class _LoginPageState extends State<LoginPage> {
   bool _isLoading = false;
   bool _obscurePassword = true;
 
+  final SupabaseClient _supabase = Supabase.instance.client;
+
+  bool _isValidEmail(String email) {
+    return RegExp(r'^[\w.+-]+@[\w-]+(\.[\w-]+)+$').hasMatch(email);
+  }
+
   Future<void> _login() async {
     final email = _emailController.text.trim();
     final password = _passwordController.text;
 
     if (email.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter email and password.')),
-      );
+      _showMessage('Please enter email and password.');
+      return;
+    }
+
+    if (!_isValidEmail(email)) {
+      _showMessage('Please enter a valid email address.');
       return;
     }
 
@@ -38,25 +47,51 @@ class _LoginPageState extends State<LoginPage> {
     });
 
     try {
-      await Supabase.instance.client.auth.signInWithPassword(
+      final response = await _supabase.auth.signInWithPassword(
         email: email,
         password: password,
       );
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Login successful!')));
+      if (response.user == null) {
+        _showMessage('Login failed. Please try again.');
+        return;
+      }
+
+      // Supabase Email Confirmation is enabled.
+      // Unconfirmed users should not receive an authenticated session.
+      if (response.user!.emailConfirmedAt == null) {
+        await _supabase.auth.signOut();
+
+        if (!mounted) return;
+
+        _showMessage('Please confirm your email before logging in.');
+        return;
+      }
+
+      _showMessage('Login successful!');
+
+      // The main app should listen to Supabase auth state changes
+      // and display the authenticated dashboard.
     } on AuthException catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+      final message = e.message.toLowerCase();
+
+      if (message.contains('email not confirmed')) {
+        _showMessage(
+          'Your email is not confirmed yet. Please check your inbox.',
+        );
+      } else if (message.contains('invalid login credentials')) {
+        _showMessage('Incorrect email or password.');
+      } else {
+        _showMessage(e.message);
+      }
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Login failed: $e')));
+      _showMessage('Login failed. Please try again.');
     } finally {
       if (mounted) {
         setState(() {
@@ -64,6 +99,16 @@ class _LoginPageState extends State<LoginPage> {
         });
       }
     }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      );
   }
 
   void _openCreateAccount() {
@@ -77,7 +122,6 @@ class _LoginPageState extends State<LoginPage> {
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
-
     super.dispose();
   }
 
@@ -97,17 +141,10 @@ class _LoginPageState extends State<LoginPage> {
                   constraints: const BoxConstraints(maxWidth: 420),
                   child: Column(
                     children: [
-                      // ==================================================
-                      // LOGO
-                      // ==================================================
-
                       Image.asset('assets/images/tinapa_logo.png', height: 110),
 
                       const SizedBox(height: 20),
 
-                      // ==================================================
-                      // TITLE
-                      // ==================================================
                       Text(
                         'TINAPA-Application',
                         style: TextStyle(
@@ -129,12 +166,11 @@ class _LoginPageState extends State<LoginPage> {
 
                       const SizedBox(height: 40),
 
-                      // ==================================================
-                      // EMAIL
-                      // ==================================================
                       TextField(
                         controller: _emailController,
                         keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.email],
                         decoration: const InputDecoration(
                           labelText: 'Email',
                           prefixIcon: Icon(Icons.email_outlined),
@@ -144,12 +180,14 @@ class _LoginPageState extends State<LoginPage> {
 
                       const SizedBox(height: 16),
 
-                      // ==================================================
-                      // PASSWORD
-                      // ==================================================
                       TextField(
                         controller: _passwordController,
                         obscureText: _obscurePassword,
+                        textInputAction: TextInputAction.done,
+                        autofillHints: const [AutofillHints.password],
+                        onSubmitted: (_) {
+                          if (!_isLoading) _login();
+                        },
                         decoration: InputDecoration(
                           labelText: 'Password',
                           prefixIcon: const Icon(Icons.lock_outline),
@@ -171,9 +209,6 @@ class _LoginPageState extends State<LoginPage> {
 
                       const SizedBox(height: 24),
 
-                      // ==================================================
-                      // LOGIN BUTTON
-                      // ==================================================
                       SizedBox(
                         width: double.infinity,
                         height: 52,
@@ -199,9 +234,6 @@ class _LoginPageState extends State<LoginPage> {
 
                       const SizedBox(height: 20),
 
-                      // ==================================================
-                      // CREATE ACCOUNT
-                      // ==================================================
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -226,10 +258,6 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ),
 
-            // ============================================================
-            // DARK / LIGHT MODE TOGGLE
-            // UPPER RIGHT - ICON ONLY
-            // ============================================================
             Positioned(
               top: 8,
               right: 8,
@@ -263,9 +291,9 @@ class _LoginPageState extends State<LoginPage> {
   }
 }
 
-// ============================================================
+//============================================================
 // CREATE ACCOUNT PAGE
-// ============================================================
+//============================================================
 
 class CreateAccountPage extends StatefulWidget {
   const CreateAccountPage({super.key});
@@ -276,49 +304,59 @@ class CreateAccountPage extends StatefulWidget {
 
 class _CreateAccountPageState extends State<CreateAccountPage> {
   final _vendorNameController = TextEditingController();
-
   final _emailController = TextEditingController();
-
   final _passwordController = TextEditingController();
-
   final _confirmPasswordController = TextEditingController();
+
+  final SupabaseClient _supabase = Supabase.instance.client;
 
   bool _isLoading = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+  bool _accountCreated = false;
+
+  bool _isValidEmail(String email) {
+    return RegExp(r'^[\w.+-]+@[\w-]+(\.[\w-]+)+$').hasMatch(email);
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      );
+  }
 
   Future<void> _createAccount() async {
+    if (_isLoading || _accountCreated) return;
+
     final vendorName = _vendorNameController.text.trim();
-
     final email = _emailController.text.trim();
-
     final password = _passwordController.text;
-
     final confirmPassword = _confirmPasswordController.text;
 
     if (vendorName.isEmpty ||
         email.isEmpty ||
         password.isEmpty ||
         confirmPassword.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please complete all fields.')),
-      );
+      _showMessage('Please complete all fields.');
+      return;
+    }
+
+    if (!_isValidEmail(email)) {
+      _showMessage('Please enter a valid email address.');
       return;
     }
 
     if (password.length < 6) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Password must be at least 6 characters.'),
-        ),
-      );
+      _showMessage('Password must be at least 6 characters.');
       return;
     }
 
     if (password != confirmPassword) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Passwords do not match.')));
+      _showMessage('Passwords do not match.');
       return;
     }
 
@@ -327,43 +365,44 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
     });
 
     try {
-      final response = await Supabase.instance.client.auth.signUp(
+      // Save vendor name as Auth metadata.
+      // The database trigger creates vendor_profiles automatically.
+      // No active session is required for this operation.
+      final response = await _supabase.auth.signUp(
         email: email,
         password: password,
+        data: {'vendor_name': vendorName},
       );
 
-      final user = response.user;
+      if (!mounted) return;
 
-      if (user == null) {
+      if (response.user == null) {
         throw Exception('Account creation failed. No user was returned.');
       }
 
-      final currentUser = Supabase.instance.client.auth.currentUser;
-
-      if (currentUser != null) {
-        await Supabase.instance.client.from('vendor_profiles').upsert({
-          'user_id': currentUser.id,
-          'vendor_name': vendorName,
-        });
+      // Supabase may return an existing user without identities
+      // to avoid revealing whether an email is registered.
+      if (response.user!.identities?.isEmpty ?? false) {
+        _showMessage('This email may already be registered. Try logging in.');
+        return;
       }
 
-      if (!mounted) return;
+      // With email confirmation enabled, do not expect an active
+      // authenticated session immediately after registration.
+      setState(() {
+        _accountCreated = true;
+      });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Account created successfully.')),
+      _showMessage(
+        'Account created! Please check your email and confirm your account before logging in.',
       );
-
-      Navigator.pop(context);
     } on AuthException catch (e) {
       if (!mounted) return;
-
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+      _showMessage(e.message);
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Account creation failed: $e')));
+      _showMessage('Account creation failed. Please try again.');
     } finally {
       if (mounted) {
         setState(() {
@@ -385,8 +424,11 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Scaffold(
       appBar: AppBar(title: const Text('Create Account')),
+
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -395,151 +437,184 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
               constraints: const BoxConstraints(maxWidth: 420),
               child: Column(
                 children: [
-                  // ==================================================
-                  // LOGO
-                  // ==================================================
-
                   Image.asset('assets/images/tinapa_logo.png', height: 90),
 
                   const SizedBox(height: 20),
 
                   Text(
-                    'CREATE ACCOUNT',
+                    _accountCreated ? 'CHECK YOUR EMAIL' : 'CREATE ACCOUNT',
                     style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onSurface,
+                      color: theme.colorScheme.onSurface,
                     ),
                   ),
 
                   const SizedBox(height: 8),
 
                   Text(
-                    'Create your vendor account',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                    _accountCreated
+                        ? 'Your account has been registered. Confirm your email before logging in.'
+                        : 'Create your vendor account',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
                   ),
 
                   const SizedBox(height: 32),
 
-                  // ==================================================
-                  // VENDOR NAME
-                  // ==================================================
-                  TextField(
-                    controller: _vendorNameController,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                      labelText: 'Vendor Name',
-                      prefixIcon: Icon(Icons.store_outlined),
-                      border: OutlineInputBorder(),
+                  if (_accountCreated) ...[
+                    const Icon(
+                      Icons.mark_email_read_outlined,
+                      size: 80,
+                      color: Color(0xFF0F766E),
                     ),
-                  ),
 
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 20),
 
-                  // ==================================================
-                  // EMAIL
-                  // ==================================================
-                  TextField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      prefixIcon: Icon(Icons.email_outlined),
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // ==================================================
-                  // PASSWORD
-                  // ==================================================
-                  TextField(
-                    controller: _passwordController,
-                    obscureText: _obscurePassword,
-                    decoration: InputDecoration(
-                      labelText: 'Password',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscurePassword
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _obscurePassword = !_obscurePassword;
-                          });
-                        },
+                    Text(
+                      'Confirmation email sent to:',
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                  ),
 
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 6),
 
-                  // ==================================================
-                  // CONFIRM PASSWORD
-                  // ==================================================
-                  TextField(
-                    controller: _confirmPasswordController,
-                    obscureText: _obscureConfirmPassword,
-                    decoration: InputDecoration(
-                      labelText: 'Confirm Password',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscureConfirmPassword
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _obscureConfirmPassword = !_obscureConfirmPassword;
-                          });
-                        },
+                    Text(
+                      _emailController.text.trim(),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
                       ),
                     ),
-                  ),
 
-                  const SizedBox(height: 24),
+                    const SizedBox(height: 24),
 
-                  // ==================================================
-                  // CREATE ACCOUNT BUTTON
-                  // ==================================================
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: ElevatedButton(
-                      onPressed: _isLoading ? null : _createAccount,
-                      child: _isLoading
-                          ? const SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text(
-                              'CREATE ACCOUNT',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text(
+                          'BACK TO LOGIN',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                  ] else ...[
+                    TextField(
+                      controller: _vendorNameController,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Vendor Name',
+                        prefixIcon: Icon(Icons.store_outlined),
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    TextField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Email',
+                        prefixIcon: Icon(Icons.email_outlined),
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    TextField(
+                      controller: _passwordController,
+                      obscureText: _obscurePassword,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: 'Password',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        border: const OutlineInputBorder(),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _obscurePassword = !_obscurePassword;
+                            });
+                          },
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    TextField(
+                      controller: _confirmPasswordController,
+                      obscureText: _obscureConfirmPassword,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) {
+                        if (!_isLoading) _createAccount();
+                      },
+                      decoration: InputDecoration(
+                        labelText: 'Confirm Password',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        border: const OutlineInputBorder(),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscureConfirmPassword
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _obscureConfirmPassword =
+                                  !_obscureConfirmPassword;
+                            });
+                          },
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 24),
+
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: ElevatedButton(
+                        onPressed: _isLoading ? null : _createAccount,
+                        child: _isLoading
+                            ? const SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text(
+                                'CREATE ACCOUNT',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
-                            ),
+                      ),
                     ),
-                  ),
 
-                  const SizedBox(height: 12),
+                    const SizedBox(height: 12),
 
-                  // ==================================================
-                  // BACK TO LOGIN
-                  // ==================================================
-                  TextButton(
-                    onPressed: _isLoading ? null : () => Navigator.pop(context),
-                    child: const Text('Already have an account? LOGIN'),
-                  ),
+                    TextButton(
+                      onPressed: _isLoading
+                          ? null
+                          : () => Navigator.pop(context),
+                      child: const Text('Already have an account? LOGIN'),
+                    ),
+                  ],
                 ],
               ),
             ),

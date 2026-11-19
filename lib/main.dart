@@ -14,19 +14,112 @@ import 'pages/machine_control_page.dart';
 import 'pages/monitoring_page.dart';
 import 'pages/login_page.dart';
 
+// ============================================================
+// APP STARTUP
+// ============================================================
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await dotenv.load(fileName: '.env');
+  try {
+    await dotenv.load(fileName: '.env');
 
-  await Supabase.initialize(
-    url: dotenv.env['SUPABASE_URL']!,
-    publishableKey: dotenv.env['SUPABASE_PUBLISHABLE_KEY']!,
-  );
+    final supabaseUrl = dotenv.env['SUPABASE_URL'];
+    final supabaseKey = dotenv.env['SUPABASE_PUBLISHABLE_KEY'];
 
-  await NotificationService.instance.init();
+    if (supabaseUrl == null || supabaseUrl.isEmpty) {
+      throw Exception('SUPABASE_URL is missing in .env');
+    }
 
-  runApp(const TinapaApp());
+    if (supabaseKey == null || supabaseKey.isEmpty) {
+      throw Exception('SUPABASE_PUBLISHABLE_KEY is missing in .env');
+    }
+
+    await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
+
+    // Notification initialization should not prevent the app
+    // from opening if notification setup encounters an error.
+    try {
+      await NotificationService.instance.init();
+    } catch (e) {
+      debugPrint('NOTIFICATION INITIALIZATION ERROR: $e');
+    }
+
+    runApp(const TinapaApp());
+  } catch (e, stackTrace) {
+    debugPrint('APP STARTUP ERROR: $e');
+    debugPrintStack(stackTrace: stackTrace);
+
+    runApp(_StartupErrorApp(errorMessage: e.toString()));
+  }
+}
+
+// ============================================================
+// STARTUP ERROR SCREEN
+// ============================================================
+
+class _StartupErrorApp extends StatelessWidget {
+  final String errorMessage;
+
+  const _StartupErrorApp({required this.errorMessage});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        backgroundColor: const Color(0xFFF4F7F6),
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.error_outline, color: Colors.red, size: 65),
+                const SizedBox(height: 20),
+                const Text(
+                  'TINAPA APP STARTUP ERROR',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.red,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'The application could not initialize. '
+                  'Please check your configuration.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 20),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: SelectableText(
+                    errorMessage,
+                    style: const TextStyle(fontSize: 12, color: Colors.red),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    SystemNavigator.pop();
+                  },
+                  icon: const Icon(Icons.close),
+                  label: const Text('Close Application'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // ============================================================
@@ -109,7 +202,7 @@ class _AuthGate extends StatelessWidget {
           return const _TinapaLoadingScreen();
         }
 
-        final session = snapshot.data?.session;
+        final session = snapshot.data?.session ?? supabase.auth.currentSession;
 
         if (session != null) {
           return DashboardPage(
@@ -649,6 +742,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ],
           ),
           const SizedBox(height: 12),
+
           Row(
             children: [
               Expanded(
@@ -739,7 +833,7 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
           const SizedBox(height: 12),
 
-          // SMOKE
+          // SMOKE / HUMIDIFIER
           SizedBox(
             width: double.infinity,
             child: _statusCard(
@@ -749,6 +843,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
           ),
           const SizedBox(height: 20),
+
           const Text(
             'Weight Loss Monitoring',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
@@ -756,11 +851,13 @@ class _DashboardPageState extends State<DashboardPage> {
           const SizedBox(height: 12),
           _weightLossDashboardCard(hasWeightLoss: hasWeightLoss),
           const SizedBox(height: 25),
+
           const Text(
             'Quick Controls',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
+
           Row(
             children: [
               Expanded(
@@ -818,6 +915,10 @@ class _DashboardPageState extends State<DashboardPage> {
   // ==========================================================
 
   String get _coolingStatus {
+    if (machine.processStage == 'FAULT_COOLING') {
+      return 'SAFETY COOLING';
+    }
+
     if (machine.processStage == 'COOLING' || machine.coolingMode) {
       return 'ACTIVE';
     }
@@ -1219,8 +1320,6 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget _machineConditionCard() {
     final stage = machine.processStage;
 
-    // These variables must be reassigned below when needed.
-    // Therefore, they must not be declared as late final.
     late Color statusColor;
     late String statusText;
     late String description;
@@ -1236,10 +1335,23 @@ class _DashboardPageState extends State<DashboardPage> {
         badgeText = 'DONE';
         break;
 
+      case 'FAULT_COOLING':
+        statusColor = Colors.red;
+        statusText = 'SAFETY COOLING';
+        description =
+            'Heater fault detected. Heater must remain OFF. '
+            'Fan and exhaust must continue cooling until '
+            'the safe temperature is reached.';
+        statusIcon = Icons.warning_amber;
+        badgeText = 'COOLING';
+        break;
+
       case 'FAULT':
         statusColor = Colors.red;
         statusText = 'MACHINE FAULT';
-        description = 'A machine or heater fault was detected.';
+        description =
+            'A machine or heater safety fault was detected. '
+            'Check the machine before restarting.';
         statusIcon = Icons.error;
         badgeText = 'FAULT';
         break;
@@ -1300,11 +1412,16 @@ class _DashboardPageState extends State<DashboardPage> {
         badgeText = 'READY';
     }
 
+    // Do not override fault or safety cooling status.
     if (machine.machineRunning &&
         stage != 'DRYING' &&
         stage != 'WAITING' &&
         stage != 'SMOKING' &&
         stage != 'COOLING' &&
+        stage != 'FAULT_COOLING' &&
+        stage != 'FAULT' &&
+        stage != 'STOPPED' &&
+        stage != 'COMPLETED' &&
         stage != 'MANUAL') {
       statusColor = Colors.green;
       statusText = 'MACHINE RUNNING';
@@ -1374,7 +1491,8 @@ class _DashboardPageState extends State<DashboardPage> {
                 if (machine.heaterFault) ...[
                   const SizedBox(height: 6),
                   const Text(
-                    'Heater safety fault detected.',
+                    'Heater safety fault detected. '
+                    'Do not restart the heater.',
                     style: TextStyle(
                       color: Colors.red,
                       fontWeight: FontWeight.bold,

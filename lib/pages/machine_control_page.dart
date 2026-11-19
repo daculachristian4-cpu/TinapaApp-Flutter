@@ -20,6 +20,8 @@ class _MachineControlPageState extends State<MachineControlPage> {
   late final TextEditingController targetController;
   late final TextEditingController heaterMinutesController;
   late final TextEditingController heaterSecondsController;
+  late final TextEditingController smokingMinutesController;
+  late final TextEditingController smokingSecondsController;
   late final TextEditingController weightController;
 
   String selectedMode = 'Automatic';
@@ -28,6 +30,9 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
   bool get isAutomatic => selectedMode == 'Automatic';
   bool get isManual => selectedMode == 'Manual';
+
+  bool get isSmoking =>
+      machine.machineRunning && machine.processStage == 'SMOKING';
 
   @override
   void initState() {
@@ -45,6 +50,14 @@ class _MachineControlPageState extends State<MachineControlPage> {
       text: (machine.heaterIntervalDuration % 60).toString(),
     );
 
+    smokingMinutesController = TextEditingController(
+      text: (machine.smokingIntervalDuration ~/ 60).toString(),
+    );
+
+    smokingSecondsController = TextEditingController(
+      text: (machine.smokingIntervalDuration % 60).toString(),
+    );
+
     weightController = TextEditingController(
       text: machine.initialWeight > 0
           ? machine.initialWeight.toStringAsFixed(2)
@@ -58,7 +71,28 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
   void _refresh() {
     if (!mounted) return;
+
+    // Keep the displayed smoking interval synchronized with MachineState
+    // when the fields are not currently being edited.
+    if (!smokingMinutesController.selection.isValid ||
+        !smokingSecondsController.selection.isValid) {
+      _syncSmokingControllers();
+    }
+
     setState(() {});
+  }
+
+  void _syncSmokingControllers() {
+    final minutes = machine.smokingIntervalDuration ~/ 60;
+    final seconds = machine.smokingIntervalDuration % 60;
+
+    if (!smokingMinutesController.selection.isValid) {
+      smokingMinutesController.text = minutes.toString();
+    }
+
+    if (!smokingSecondsController.selection.isValid) {
+      smokingSecondsController.text = seconds.toString();
+    }
   }
 
   @override
@@ -68,6 +102,8 @@ class _MachineControlPageState extends State<MachineControlPage> {
     targetController.dispose();
     heaterMinutesController.dispose();
     heaterSecondsController.dispose();
+    smokingMinutesController.dispose();
+    smokingSecondsController.dispose();
     weightController.dispose();
 
     super.dispose();
@@ -177,7 +213,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
                 border: const OutlineInputBorder(),
                 labelText: 'Temperature',
                 helperText: isAutomatic
-                    ? 'Automatic Mode uses a fixed target of 90°C.'
+                    ? 'Automatic Mode uses a fixed drying target of 90°C.'
                     : 'Manual Mode temperature setting.',
               ),
             ),
@@ -250,8 +286,8 @@ class _MachineControlPageState extends State<MachineControlPage> {
                   const Padding(
                     padding: EdgeInsets.only(top: 10),
                     child: Text(
-                      'Drying conditions satisfied. '
-                      'Waiting for temperature to reach 45°C.',
+                      'Drying timer finished. Heater OFF. '
+                      'Waiting for chamber temperature to reach 30°C.',
                       style: TextStyle(
                         color: Colors.green,
                         fontWeight: FontWeight.w600,
@@ -259,6 +295,113 @@ class _MachineControlPageState extends State<MachineControlPage> {
                       ),
                     ),
                   ),
+              ],
+            ),
+          ),
+
+          // SMOKING DURATION
+          _controlCard(
+            context: context,
+            title: 'Smoking Duration',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: smokingMinutesController,
+                        enabled: !isSmoking,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          suffixText: 'min',
+                          border: OutlineInputBorder(),
+                          labelText: 'Minutes',
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(width: 12),
+
+                    Expanded(
+                      child: TextField(
+                        controller: smokingSecondsController,
+                        enabled: !isSmoking,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          suffixText: 'sec',
+                          border: OutlineInputBorder(),
+                          labelText: 'Seconds',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 12),
+
+                Row(
+                  children: [
+                    const Icon(Icons.smoking_rooms, color: Color(0xFF0F766E)),
+
+                    const SizedBox(width: 8),
+
+                    Expanded(
+                      child: Text(
+                        isSmoking
+                            ? 'Smoking remaining: ${machine.formattedSmokingTime}'
+                            : 'Saved interval: ${machine.formattedSmokingTime == '00:00' ? _formatDuration(machine.smokingIntervalDuration) : _formatDuration(machine.smokingIntervalDuration)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 10),
+
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: isSmoking ? null : _saveSmokingInterval,
+                    icon: const Icon(Icons.save_outlined),
+                    label: const Text('APPLY SMOKING INTERVAL'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF0F766E),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                Text(
+                  isSmoking
+                      ? 'Smoking interval is locked while the Smoking countdown is active.'
+                      : 'Default: 05:00 | Minimum: 01:00 | Maximum: 60:00. '
+                            'Apply your selected interval before starting the process.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isSmoking
+                        ? Colors.orange
+                        : theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                Text(
+                  'The smoking countdown starts when the machine enters '
+                  'the SMOKING stage. Heater remains OFF while the humidifier '
+                  'produces smoke.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ],
             ),
           ),
@@ -343,7 +486,8 @@ class _MachineControlPageState extends State<MachineControlPage> {
                   machine.machineRunning
                       ? 'Initial weight is locked during processing.'
                       : 'Enter the starting weight before starting the process. '
-                            'The HX711 will monitor the actual weight after the machine turns ON.',
+                            'The HX711 will monitor the actual weight after '
+                            'the machine turns ON.',
                   style: TextStyle(
                     fontSize: 12,
                     color: theme.colorScheme.onSurfaceVariant,
@@ -355,7 +499,8 @@ class _MachineControlPageState extends State<MachineControlPage> {
                 Text(
                   machine.hasActualWeight && machine.currentWeight! > 0
                       ? 'Weight sensor is receiving live data.'
-                      : 'Weight monitoring will start automatically when the machine is ON and HX711 sends a valid reading.',
+                      : 'Weight monitoring will start automatically when '
+                            'the machine is ON and HX711 sends a valid reading.',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -419,7 +564,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
                   child: Text(
                     isAutomatic
                         ? 'The Heater is automatically controlled. '
-                              'The Fan activates during Cooling and '
+                              'The Fan activates during final cooling and '
                               'can be individually controlled after Drying.'
                         : 'Manual Mode allows independent Heater '
                               'and Fan control while the machine is running.',
@@ -529,7 +674,11 @@ class _MachineControlPageState extends State<MachineControlPage> {
             child: ElevatedButton.icon(
               onPressed: machine.machineRunning ? _stopProcess : null,
               icon: const Icon(Icons.stop),
-              label: const Text('STOP PROCESS'),
+              label: Text(
+                machine.processStage == 'COOLING'
+                    ? 'MARK AS STOPPED'
+                    : 'STOP PROCESS',
+              ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.red,
                 foregroundColor: Colors.white,
@@ -598,16 +747,21 @@ class _MachineControlPageState extends State<MachineControlPage> {
     final theme = Theme.of(context);
 
     final description = isAutomatic
-        ? 'Automatic sequence:\n'
-              '1. Drying at 90°C\n'
-              '2. Wait until temperature reaches 45°C or below\n'
-              '3. Smoking for 8 minutes\n'
-              '4. Cooling until temperature reaches 25°C or below\n'
-              '5. Automatically stop the machine'
-        : 'Manual operation:\n'
-              '• Independently control the Heater and Fan\n'
-              '• Control the Humidifier and Exhaust\n'
-              '• Heater safety protection remains active';
+        ? 'Automatic Processing Sequence:\n'
+              '1. Drying: Heater ON until 90°C.\n'
+              '2. Drying countdown: Starts when 90°C is reached.\n'
+              '3. Intermediate Cooling: Heater OFF until 30°C.\n'
+              '4. Reheating: Heater ON until 45°C.\n'
+              '5. Smoking: Heater OFF, Humidifier ON.\n'
+              '6. Final Cooling: Fan and Exhaust ON until 30°C.\n'
+              '7. Machine automatically shuts down.'
+        : 'Manual Operation:\n'
+              '• Independently control the Heater and Fan.\n'
+              '• Control the Humidifier and Exhaust.\n'
+              '• Start and stop Manual Smoking.\n'
+              '• Configure the Smoking Duration.\n'
+              '• Heater safety protection remains active.\n'
+              '• Final cooling is handled by the Master.';
 
     return Container(
       width: double.infinity,
@@ -646,6 +800,19 @@ class _MachineControlPageState extends State<MachineControlPage> {
       case 'STOPPED':
         statusColor = Colors.orange;
         break;
+      case 'FAULT_COOLING':
+        statusColor = Colors.red;
+        break;
+      case 'COOLING':
+      case 'COOLING_TO_REHEAT':
+        statusColor = Colors.orange;
+        break;
+      case 'REHEATING':
+        statusColor = Colors.deepOrange;
+        break;
+      case 'SMOKING':
+        statusColor = Colors.teal;
+        break;
       default:
         statusColor = Colors.teal;
     }
@@ -659,7 +826,9 @@ class _MachineControlPageState extends State<MachineControlPage> {
           Row(
             children: [
               Icon(Icons.circle, size: 12, color: statusColor),
+
               const SizedBox(width: 8),
+
               Expanded(
                 child: Text(
                   machine.stageDescription,
@@ -678,7 +847,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
           _statusRow(
             'Temperature',
-            machine.currentTemperature != null
+            machine.hasActualTemperature
                 ? '${machine.currentTemperature!.toStringAsFixed(1)}°C'
                 : 'No data',
           ),
@@ -710,20 +879,50 @@ class _MachineControlPageState extends State<MachineControlPage> {
           ),
 
           if (machine.isAutomaticMode) ...[
-            _statusRow('Drying Timer', machine.formattedHeaterInterval),
-
-            if (machine.processStage == 'SMOKING')
-              _statusRow('Smoking Timer', machine.formattedSmokingTime),
+            if (machine.processStage == 'DRYING' ||
+                machine.processStage == 'COOLING_TO_REHEAT')
+              _statusRow('Drying Timer', machine.formattedHeaterInterval),
           ],
+
+          if (machine.processStage == 'SMOKING')
+            _statusRow('Smoking Timer', machine.formattedSmokingTime),
+
+          if (machine.processStage == 'COOLING_TO_REHEAT')
+            _statusRow('Cooling Target', '30°C'),
+
+          if (machine.processStage == 'REHEATING')
+            _statusRow('Reheating Target', '45°C'),
+
+          if (machine.processStage == 'COOLING')
+            _statusRow('Final Cooling Target', '30°C'),
+
+          if (machine.processStage == 'FAULT_COOLING')
+            _statusRow('Safety Cooling Target', '33°C'),
 
           if (machine.heaterFault)
             const Padding(
               padding: EdgeInsets.only(top: 10),
               child: Text(
-                'WARNING: Heater fault detected.',
+                'WARNING: Heater fault detected. '
+                'Safety cooling is active.',
                 style: TextStyle(
                   color: Colors.red,
                   fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+
+          if (machine.processStage == 'COOLING')
+            const Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: Text(
+                'Final cooling is in progress. '
+                'Fan and Exhaust must remain active until the chamber '
+                'reaches 30°C and the Master confirms shutdown.',
+                style: TextStyle(
+                  color: Colors.orange,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -738,6 +937,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
       child: Row(
         children: [
           Expanded(child: Text(label)),
+
           Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
         ],
       ),
@@ -791,6 +991,74 @@ class _MachineControlPageState extends State<MachineControlPage> {
         ],
       ),
     );
+  }
+
+  //============================================================
+  // SMOKING INTERVAL
+  //============================================================
+
+  String _formatDuration(int seconds) {
+    final minutes = seconds ~/ 60;
+    final remainingSeconds = seconds % 60;
+
+    return '${minutes.toString().padLeft(2, '0')}:'
+        '${remainingSeconds.toString().padLeft(2, '0')}';
+  }
+
+  Future<int?> _readSmokingDuration() async {
+    final minutes = int.tryParse(smokingMinutesController.text.trim());
+
+    final seconds = int.tryParse(smokingSecondsController.text.trim());
+
+    if (minutes == null || minutes < 0 || minutes > 60) {
+      _showMessage('Smoking duration minutes must be between 0 and 60.');
+      return null;
+    }
+
+    if (seconds == null || seconds < 0 || seconds > 59) {
+      _showMessage('Smoking duration seconds must be between 0 and 59.');
+      return null;
+    }
+
+    final totalSeconds = minutes * 60 + seconds;
+
+    if (totalSeconds < MachineState.minimumSmokingDuration ||
+        totalSeconds > MachineState.maximumSmokingDuration) {
+      _showMessage('Smoking duration must be between 1 and 60 minutes.');
+      return null;
+    }
+
+    return totalSeconds;
+  }
+
+  Future<void> _saveSmokingInterval() async {
+    if (isSmoking) {
+      _showMessage(
+        'Smoking interval cannot be changed while Smoking is active.',
+      );
+      return;
+    }
+
+    final totalSeconds = await _readSmokingDuration();
+
+    if (totalSeconds == null) return;
+
+    try {
+      machine.setSmokingInterval(totalSeconds);
+
+      if (!mounted) return;
+
+      setState(() {
+        smokingMinutesController.text = (totalSeconds ~/ 60).toString();
+
+        smokingSecondsController.text = (totalSeconds % 60).toString();
+      });
+
+      _showMessage('Smoking interval saved: ${_formatDuration(totalSeconds)}');
+    } catch (e) {
+      if (!mounted) return;
+      _showMessage('Failed to save smoking interval: $e');
+    }
   }
 
   //============================================================
@@ -883,21 +1151,27 @@ class _MachineControlPageState extends State<MachineControlPage> {
       return;
     }
 
-    // Operator-entered initial fish weight.
-    // HX711 reading is NOT required to start.
-    final startingWeight = double.tryParse(weightController.text.trim());
+    // VALIDATE AND SAVE SMOKING DURATION
 
-    if (startingWeight == null ||
-        !startingWeight.isFinite ||
-        startingWeight <= 0 ||
-        startingWeight > 100) {
-      _showMessage('Enter a valid initial fish weight between 0 and 100 kg.');
-      return;
-    }
+    final totalSmokingSeconds = await _readSmokingDuration();
 
-    final processTarget = isAutomatic ? 90.0 : target;
+    if (totalSmokingSeconds == null) return;
 
     try {
+      machine.setSmokingInterval(totalSmokingSeconds);
+
+      final startingWeight = double.tryParse(weightController.text.trim());
+
+      if (startingWeight == null ||
+          !startingWeight.isFinite ||
+          startingWeight <= 0 ||
+          startingWeight > 100) {
+        _showMessage('Enter a valid initial fish weight between 0 and 100 kg.');
+        return;
+      }
+
+      final processTarget = isAutomatic ? 90.0 : target;
+
       await machine.startProcess(
         target: processTarget,
         duration: 0,
@@ -906,6 +1180,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
             : machine.heaterIntervalDuration,
         mode: selectedMode,
         startingWeight: startingWeight,
+        smokingInterval: totalSmokingSeconds,
       );
 
       if (!mounted) return;
@@ -915,8 +1190,10 @@ class _MachineControlPageState extends State<MachineControlPage> {
         'Mode: $selectedMode\n'
         'Target Temperature: ${processTarget.toStringAsFixed(0)}°C\n'
         'Initial Weight: ${machine.initialWeight.toStringAsFixed(2)} kg\n'
-        'Current Weight: ${machine.currentWeight != null && machine.currentWeight! > 0 ? '${machine.currentWeight!.toStringAsFixed(2)} kg' : 'Waiting for HX711'}\n'
-        '${isAutomatic ? 'Drying Duration: ${heaterMinutes}m ${heaterSeconds.toString().padLeft(2, '0')}s' : 'Manual Operation Enabled'}',
+        'Current Weight: '
+        '${machine.currentWeight != null && machine.currentWeight! > 0 ? '${machine.currentWeight!.toStringAsFixed(2)} kg' : 'Waiting for HX711'}\n'
+        '${isAutomatic ? 'Drying Duration: ${heaterMinutes}m ${heaterSeconds.toString().padLeft(2, '0')}s\n' : ''}'
+        'Smoking Duration: ${_formatDuration(totalSmokingSeconds)}',
       );
 
       widget.onProcessStarted?.call();
@@ -933,6 +1210,8 @@ class _MachineControlPageState extends State<MachineControlPage> {
   Future<void> _stopProcess() async {
     if (!machine.machineRunning) return;
 
+    final bool alreadyCooling = machine.processStage == 'COOLING';
+
     final shouldStop = await showDialog<bool>(
       context: context,
       builder: (context) {
@@ -942,11 +1221,18 @@ class _MachineControlPageState extends State<MachineControlPage> {
           backgroundColor:
               theme.dialogTheme.backgroundColor ?? theme.colorScheme.surface,
           title: Text(
-            'Stop Process?',
+            alreadyCooling ? 'Mark Process as Stopped?' : 'Stop Process?',
             style: TextStyle(color: theme.colorScheme.onSurface),
           ),
           content: Text(
-            'Are you sure you want to stop the tinapa processing machine?',
+            alreadyCooling
+                ? 'The machine is already cooling. '
+                      'The process will be recorded as STOPPED after '
+                      'the chamber reaches 30°C and the Master confirms shutdown.'
+                : 'The machine will begin its final cooling sequence. '
+                      'The Fan and Exhaust will remain active until the '
+                      'chamber reaches 30°C. The process will then be '
+                      'recorded as STOPPED.',
             style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
           ),
           actions: [
@@ -961,7 +1247,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
                 backgroundColor: Colors.red,
                 foregroundColor: Colors.white,
               ),
-              child: const Text('Stop Process'),
+              child: const Text('Confirm'),
             ),
           ],
         );
@@ -971,15 +1257,14 @@ class _MachineControlPageState extends State<MachineControlPage> {
     if (shouldStop != true || !mounted) return;
 
     try {
-      final record = await machine.stopProcess();
+      await machine.stopProcess();
 
       if (!mounted) return;
 
-      if (record != null) {
-        _showMessage('Process stopped and saved to history.');
-      } else {
-        _showMessage('Process stopped.');
-      }
+      _showMessage(
+        'Final cooling initiated or updated. '
+        'The process will be saved as STOPPED after cooling is complete.',
+      );
     } catch (e) {
       if (!mounted) return;
       _showMessage('Failed to stop machine: $e');

@@ -72,9 +72,9 @@ class HistoryPage extends StatelessWidget {
 
           const SizedBox(height: 20),
 
-          // ====================================================
+          //======================================================
           // OVERALL GRAPH + CSV
-          // ====================================================
+          //======================================================
           Row(
             children: [
               Expanded(
@@ -114,6 +114,9 @@ class HistoryPage extends StatelessWidget {
 
           const SizedBox(height: 12),
 
+          //======================================================
+          // EMPTY HISTORY
+          //======================================================
           if (machine.history.isEmpty)
             Container(
               width: double.infinity,
@@ -202,9 +205,9 @@ class HistoryPage extends StatelessWidget {
     );
   }
 
-  // ============================================================
+  //============================================================
   // EXPORT COMPLETE CSV
-  // ============================================================
+  //============================================================
 
   Future<void> _exportCsv(BuildContext context) async {
     try {
@@ -222,6 +225,13 @@ class HistoryPage extends StatelessWidget {
           'Weight Loss',
           'Mode',
           'Status',
+
+          // Actual Smoking Records
+          'Smoking Start Time',
+          'Smoking End Time',
+          'Actual Smoking Duration (Seconds)',
+
+          // Sensor Records
           'Sensor Timestamp',
           'Sensor Temperature',
           'Sensor Weight',
@@ -229,7 +239,10 @@ class HistoryPage extends StatelessWidget {
       ];
 
       for (final record in machine.history) {
-        final weightLoss = record.initialWeight - record.finalWeight;
+        final weightLoss = maxWeightLoss(
+          record.initialWeight,
+          record.finalWeight,
+        );
 
         List<Map<String, dynamic>> sensorReadings = [];
 
@@ -247,14 +260,21 @@ class HistoryPage extends StatelessWidget {
           );
         }
 
-        // ======================================================
+        final smokingStart = record.smokingStartTime;
+        final smokingEnd = record.smokingEndTime;
+
+        final smokingDuration = record.actualSmokingDurationSeconds;
+
+        //======================================================
         // PROCESS WITH SENSOR DATA
-        // ======================================================
+        //======================================================
 
         if (sensorReadings.isNotEmpty) {
           for (final sensor in sensorReadings) {
             final sensorTimestamp = DateTime.tryParse(
-              sensor['created_at'].toString(),
+              sensor['recorded_at']?.toString() ??
+                  sensor['created_at']?.toString() ??
+                  '',
             );
 
             final temperature = _sensorDouble(sensor['temperature']);
@@ -274,17 +294,28 @@ class HistoryPage extends StatelessWidget {
               weightLoss.toStringAsFixed(2),
               record.mode,
               record.status,
+
+              // Smoking
+              smokingStart == null ? '' : _formatDateTimeForCsv(smokingStart),
+
+              smokingEnd == null ? '' : _formatDateTimeForCsv(smokingEnd),
+
+              smokingDuration?.toString() ?? '',
+
+              // Sensors
               sensorTimestamp == null
                   ? ''
                   : _formatDateTimeForCsv(sensorTimestamp),
+
               temperature == null ? '' : temperature.toStringAsFixed(1),
+
               weight == null ? '' : weight.toStringAsFixed(2),
             ]);
           }
         }
-        // ======================================================
+        //======================================================
         // PROCESS WITHOUT SENSOR DATA
-        // ======================================================
+        //======================================================
         else {
           rows.add([
             record.processId,
@@ -299,12 +330,25 @@ class HistoryPage extends StatelessWidget {
             weightLoss.toStringAsFixed(2),
             record.mode,
             record.status,
+
+            // Smoking
+            smokingStart == null ? '' : _formatDateTimeForCsv(smokingStart),
+
+            smokingEnd == null ? '' : _formatDateTimeForCsv(smokingEnd),
+
+            smokingDuration?.toString() ?? '',
+
+            // Sensors
             '',
             '',
             '',
           ]);
         }
       }
+
+      //======================================================
+      // GENERATE CSV
+      //======================================================
 
       final csvData = rows
           .map(
@@ -317,11 +361,12 @@ class HistoryPage extends StatelessWidget {
       final directory = await getTemporaryDirectory();
 
       final fileName =
-          'tinapa_overall_data_${DateTime.now().millisecondsSinceEpoch}.csv';
+          'tinapa_overall_data_'
+          '${DateTime.now().millisecondsSinceEpoch}.csv';
 
       final file = File('${directory.path}/$fileName');
 
-      await file.writeAsString(csvData);
+      await file.writeAsString(csvData, flush: true);
 
       if (!context.mounted) return;
 
@@ -339,6 +384,20 @@ class HistoryPage extends StatelessWidget {
     }
   }
 
+  //============================================================
+  // WEIGHT LOSS
+  //============================================================
+
+  double maxWeightLoss(double initialWeight, double finalWeight) {
+    final loss = initialWeight - finalWeight;
+
+    return loss < 0 ? 0 : loss;
+  }
+
+  //============================================================
+  // SENSOR VALUE CONVERSION
+  //============================================================
+
   double? _sensorDouble(dynamic value) {
     if (value == null) return null;
 
@@ -348,6 +407,10 @@ class HistoryPage extends StatelessWidget {
 
     return double.tryParse(value.toString());
   }
+
+  //============================================================
+  // SUMMARY CARD
+  //============================================================
 
   Widget _summaryCard(
     BuildContext context,
@@ -403,6 +466,10 @@ class HistoryPage extends StatelessWidget {
     );
   }
 
+  //============================================================
+  // GROUP HISTORY BY DATE
+  //============================================================
+
   Map<String, List<ProcessRecord>> _groupHistoryByDate() {
     final grouped = <String, List<ProcessRecord>>{};
 
@@ -445,6 +512,10 @@ class HistoryPage extends StatelessWidget {
     return _formatDate(date);
   }
 
+  //============================================================
+  // HISTORY CARD
+  //============================================================
+
   Widget _historyCard(BuildContext context, ProcessRecord record) {
     final theme = Theme.of(context);
 
@@ -471,6 +542,10 @@ class HistoryPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          //====================================================
+          // DATE AND STATUS
+          //====================================================
+
           Row(
             children: [
               Expanded(
@@ -519,6 +594,9 @@ class HistoryPage extends StatelessWidget {
 
           Divider(height: 20, color: theme.dividerColor),
 
+          //====================================================
+          // GENERAL PROCESS DETAILS
+          //====================================================
           _historyRow(context, 'Start', _formatClock(record.startTime)),
 
           _historyRow(context, 'End', _formatClock(record.endTime)),
@@ -551,8 +629,61 @@ class HistoryPage extends StatelessWidget {
 
           _historyRow(context, 'Mode', record.mode),
 
+          //====================================================
+          // SMOKING RECORDS
+          //====================================================
           const SizedBox(height: 10),
 
+          Row(
+            children: [
+              Icon(
+                Icons.smoking_rooms,
+                size: 18,
+                color: theme.colorScheme.primary,
+              ),
+
+              const SizedBox(width: 7),
+
+              Text(
+                'Smoking Details',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 10),
+
+          _historyRow(
+            context,
+            'Smoking Start',
+            record.smokingStartTime == null
+                ? '--'
+                : _formatClock(record.smokingStartTime!),
+          ),
+
+          _historyRow(
+            context,
+            'Smoking End',
+            record.smokingEndTime == null
+                ? '--'
+                : _formatClock(record.smokingEndTime!),
+          ),
+
+          _historyRow(
+            context,
+            'Actual Smoking Duration',
+            record.smokingDurationText,
+          ),
+
+          const SizedBox(height: 14),
+
+          //====================================================
+          // GRAPH AND DELETE BUTTONS
+          //====================================================
           Row(
             children: [
               Expanded(
@@ -607,6 +738,7 @@ class HistoryPage extends StatelessWidget {
                               },
                               child: const Text('Cancel'),
                             ),
+
                             ElevatedButton(
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.red,
@@ -622,16 +754,12 @@ class HistoryPage extends StatelessWidget {
                       },
                     );
 
-                    if (confirmed != true) {
-                      return;
-                    }
+                    if (confirmed != true) return;
 
                     try {
                       await machine.deleteHistoryRecord(record.processId);
 
-                      if (!context.mounted) {
-                        return;
-                      }
+                      if (!context.mounted) return;
 
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -639,9 +767,7 @@ class HistoryPage extends StatelessWidget {
                         ),
                       );
                     } catch (e) {
-                      if (!context.mounted) {
-                        return;
-                      }
+                      if (!context.mounted) return;
 
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(content: Text('Failed to delete process: $e')),
@@ -659,6 +785,10 @@ class HistoryPage extends StatelessWidget {
     );
   }
 
+  //============================================================
+  // HISTORY ROW
+  //============================================================
+
   Widget _historyRow(BuildContext context, String title, String value) {
     final theme = Theme.of(context);
 
@@ -675,6 +805,7 @@ class HistoryPage extends StatelessWidget {
               ),
             ),
           ),
+
           Text(
             value,
             style: TextStyle(
@@ -688,11 +819,19 @@ class HistoryPage extends StatelessWidget {
     );
   }
 
+  //============================================================
+  // DATE FORMAT
+  //============================================================
+
   String _formatDate(DateTime date) {
     return '${date.day.toString().padLeft(2, '0')}/'
         '${date.month.toString().padLeft(2, '0')}/'
         '${date.year}';
   }
+
+  //============================================================
+  // TIME FORMAT
+  //============================================================
 
   String _formatClock(DateTime time) {
     final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
@@ -704,20 +843,24 @@ class HistoryPage extends StatelessWidget {
     return '$hour:$minute $period';
   }
 
+  //============================================================
+  // FULL DATE AND TIME FORMAT FOR CSV
+  //============================================================
+
   String _formatDateTimeForCsv(DateTime time) {
-  final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
+    final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
 
-  final minute = time.minute.toString().padLeft(2, '0');
+    final minute = time.minute.toString().padLeft(2, '0');
 
-  final second = time.second.toString().padLeft(2, '0');
+    final second = time.second.toString().padLeft(2, '0');
 
-  final microsecond = time.microsecond.toString().padLeft(6, '0');
+    final microsecond = time.microsecond.toString().padLeft(6, '0');
 
-  final period = time.hour >= 12 ? 'PM' : 'AM';
+    final period = time.hour >= 12 ? 'PM' : 'AM';
 
-  return '${time.day.toString().padLeft(2, '0')}/'
-      '${time.month.toString().padLeft(2, '0')}/'
-      '${time.year} '
-      '$hour:$minute:$second.$microsecond $period';
-}
+    return '${time.day.toString().padLeft(2, '0')}/'
+        '${time.month.toString().padLeft(2, '0')}/'
+        '${time.year} '
+        '$hour:$minute:$second.$microsecond $period';
+  }
 }

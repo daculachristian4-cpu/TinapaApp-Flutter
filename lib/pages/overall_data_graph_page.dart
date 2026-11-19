@@ -29,11 +29,20 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
     _loadOverallData();
   }
 
+  //============================================================
+  // LOAD ALL PROCESS SENSOR DATA
+  //============================================================
+
   Future<void> _loadOverallData() async {
     if (widget.records.isEmpty) {
+      if (!mounted) return;
+
       setState(() {
+        _processData.clear();
         _loading = false;
+        _errorMessage = null;
       });
+
       return;
     }
 
@@ -47,17 +56,34 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
                 endTime: record.endTime,
               );
 
+          // Sort sensor readings chronologically.
+          readings.sort((a, b) {
+            final timeA = _readingTimestamp(a);
+            final timeB = _readingTimestamp(b);
+
+            if (timeA == null && timeB == null) return 0;
+            if (timeA == null) return 1;
+            if (timeB == null) return -1;
+
+            return timeA.compareTo(timeB);
+          });
+
           return _OverallProcessData(record: record, readings: readings);
         }),
       );
 
       if (!mounted) return;
 
+      // Sort processes by their actual start time.
+      results.sort((a, b) => a.record.startTime.compareTo(b.record.startTime));
+
       setState(() {
         _processData
           ..clear()
           ..addAll(results);
+
         _loading = false;
+        _errorMessage = null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -69,6 +95,35 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
     }
   }
 
+  //============================================================
+  // GET SENSOR TIMESTAMP
+  //============================================================
+
+  DateTime? _readingTimestamp(Map<String, dynamic> reading) {
+    // recorded_at is the primary timestamp.
+    // created_at is used only as fallback.
+
+    final recordedAt = reading['recorded_at'];
+
+    if (recordedAt != null) {
+      final parsed = DateTime.tryParse(recordedAt.toString());
+
+      if (parsed != null) return parsed;
+    }
+
+    final createdAt = reading['created_at'];
+
+    if (createdAt != null) {
+      return DateTime.tryParse(createdAt.toString());
+    }
+
+    return null;
+  }
+
+  //============================================================
+  // BUILD
+  //============================================================
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -78,6 +133,10 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
       body: _buildBody(theme),
     );
   }
+
+  //============================================================
+  // BODY
+  //============================================================
 
   Widget _buildBody(ThemeData theme) {
     if (_loading) {
@@ -96,7 +155,9 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
                 size: 50,
                 color: theme.colorScheme.error,
               ),
+
               const SizedBox(height: 12),
+
               Text(
                 'Failed to load overall data.',
                 textAlign: TextAlign.center,
@@ -105,13 +166,17 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
                   color: theme.colorScheme.onSurface,
                 ),
               ),
+
               const SizedBox(height: 8),
+
               Text(
                 _errorMessage!,
                 textAlign: TextAlign.center,
                 style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
               ),
+
               const SizedBox(height: 16),
+
               ElevatedButton.icon(
                 onPressed: () {
                   setState(() {
@@ -150,30 +215,49 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
                 color: theme.colorScheme.onSurface,
               ),
             ),
+
             const SizedBox(height: 5),
+
             Text(
               'All historical processes and sensor readings.',
               style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
             ),
+
             const SizedBox(height: 20),
+
             _summaryCard(theme),
+
             const SizedBox(height: 20),
+
             _sectionTitle(theme, 'Processes Included'),
+
             const SizedBox(height: 10),
-            ..._processData.map((item) => _processInfoCard(theme, item)),
+
+            if (_processData.isEmpty)
+              _emptyDataCard(theme)
+            else
+              ..._processData.map((item) => _processInfoCard(theme, item)),
+
             const SizedBox(height: 20),
+
             if (processesWithData.isEmpty)
               _emptyDataCard(theme)
             else ...[
               _sectionTitle(theme, 'Overall Temperature'),
+
               const SizedBox(height: 10),
+
               _chartCard(
                 theme,
                 _buildTemperatureChart(theme, processesWithData),
               ),
+
               const SizedBox(height: 20),
+
               _sectionTitle(theme, 'Overall Weight'),
+
               const SizedBox(height: 10),
+
               _chartCard(theme, _buildWeightChart(theme, processesWithData)),
             ],
           ],
@@ -181,6 +265,10 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
       ),
     );
   }
+
+  //============================================================
+  // SUMMARY CARD
+  //============================================================
 
   Widget _summaryCard(ThemeData theme) {
     final totalReadings = _processData.fold<int>(
@@ -215,6 +303,7 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
               '${_processData.length}',
             ),
           ),
+
           Expanded(
             child: _summaryItem(
               theme,
@@ -237,7 +326,9 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
     return Column(
       children: [
         Icon(icon, color: theme.colorScheme.primary),
+
         const SizedBox(height: 7),
+
         Text(
           title,
           textAlign: TextAlign.center,
@@ -246,7 +337,9 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
+
         const SizedBox(height: 3),
+
         Text(
           value,
           style: TextStyle(
@@ -259,6 +352,10 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
     );
   }
 
+  //============================================================
+  // SECTION TITLE
+  //============================================================
+
   Widget _sectionTitle(ThemeData theme, String title) {
     return Text(
       title,
@@ -269,6 +366,10 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
       ),
     );
   }
+
+  //============================================================
+  // PROCESS INFORMATION CARD
+  //============================================================
 
   Widget _processInfoCard(ThemeData theme, _OverallProcessData item) {
     final record = item.record;
@@ -294,7 +395,9 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
               ),
             ),
           ),
+
           const SizedBox(width: 12),
+
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -306,7 +409,9 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
                     color: theme.colorScheme.onSurface,
                   ),
                 ),
+
                 const SizedBox(height: 3),
+
                 Text(
                   _formatDateTime(record.startTime),
                   style: TextStyle(
@@ -314,9 +419,12 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
+
                 const SizedBox(height: 3),
+
                 Text(
-                  '${item.readings.length} sensor reading${item.readings.length == 1 ? '' : 's'}',
+                  '${item.readings.length} sensor reading'
+                  '${item.readings.length == 1 ? '' : 's'}',
                   style: TextStyle(
                     fontSize: 11,
                     color: theme.colorScheme.onSurfaceVariant,
@@ -329,6 +437,10 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
       ),
     );
   }
+
+  //============================================================
+  // EMPTY DATA CARD
+  //============================================================
 
   Widget _emptyDataCard(ThemeData theme) {
     return Container(
@@ -346,7 +458,9 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
             size: 50,
             color: theme.colorScheme.onSurfaceVariant,
           ),
+
           const SizedBox(height: 12),
+
           Text(
             'No sensor data found for the historical processes.',
             textAlign: TextAlign.center,
@@ -356,6 +470,10 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
       ),
     );
   }
+
+  //============================================================
+  // CHART CARD
+  //============================================================
 
   Widget _chartCard(ThemeData theme, Widget chart) {
     return Container(
@@ -370,6 +488,10 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
       child: chart,
     );
   }
+
+  //============================================================
+  // TEMPERATURE CHART
+  //============================================================
 
   Widget _buildTemperatureChart(
     ThemeData theme,
@@ -398,10 +520,12 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
       );
     }
 
-    return LineChart(
-      _chartData(theme: theme, bars: bars, data: data, yUnit: '°C'),
-    );
+    return LineChart(_chartData(theme: theme, bars: bars, yUnit: '°C'));
   }
+
+  //============================================================
+  // WEIGHT CHART
+  //============================================================
 
   Widget _buildWeightChart(ThemeData theme, List<_OverallProcessData> data) {
     final bars = <LineChartBarData>[];
@@ -427,28 +551,26 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
       );
     }
 
-    return LineChart(
-      _chartData(theme: theme, bars: bars, data: data, yUnit: 'kg'),
-    );
+    return LineChart(_chartData(theme: theme, bars: bars, yUnit: 'kg'));
   }
+
+  //============================================================
+  // CHART DATA
+  //============================================================
 
   LineChartData _chartData({
     required ThemeData theme,
     required List<LineChartBarData> bars,
-    required List<_OverallProcessData> data,
     required String yUnit,
   }) {
     final allValues = <double>[];
+    final allTimes = <double>[];
 
-    for (final item in data) {
-      for (final reading in item.readings) {
-        final value = _toDouble(
-          reading[yUnit == '°C' ? 'temperature' : 'weight'],
-        );
-
-        if (value != null) {
-          allValues.add(value);
-        }
+    // Get values directly from valid chart spots.
+    for (final bar in bars) {
+      for (final spot in bar.spots) {
+        allValues.add(spot.y);
+        allTimes.add(spot.x);
       }
     }
 
@@ -475,25 +597,14 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
 
     double maxX = 1;
 
-    for (final item in data) {
-      for (final reading in item.readings) {
-        final timestamp = DateTime.tryParse(reading['created_at'].toString());
+    if (allTimes.isNotEmpty) {
+      maxX = allTimes.reduce(max);
 
-        if (timestamp == null) continue;
-
-        final minutes = max(
-          0.0,
-          timestamp.difference(item.record.startTime).inMilliseconds / 60000,
-        );
-
-        if (minutes > maxX) {
-          maxX = minutes;
-        }
+      if (maxX <= 0) {
+        maxX = 1;
+      } else {
+        maxX += max(maxX * 0.05, 1.0);
       }
-    }
-
-    if (maxX <= 0) {
-      maxX = 1;
     }
 
     return LineChartData(
@@ -501,6 +612,7 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
       maxX: maxX,
       minY: minY,
       maxY: maxY,
+
       gridData: FlGridData(
         show: true,
         drawVerticalLine: false,
@@ -511,13 +623,18 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
           );
         },
       ),
+
       borderData: FlBorderData(show: false),
+
       lineBarsData: bars,
+
       titlesData: FlTitlesData(
         topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+
         rightTitles: const AxisTitles(
           sideTitles: SideTitles(showTitles: false),
         ),
+
         leftTitles: AxisTitles(
           axisNameWidget: Text(
             yUnit,
@@ -540,6 +657,7 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
             },
           ),
         ),
+
         bottomTitles: AxisTitles(
           axisNameWidget: Text(
             'Elapsed Time (min)',
@@ -563,9 +681,14 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
           ),
         ),
       ),
+
       lineTouchData: LineTouchData(enabled: true),
     );
   }
+
+  //============================================================
+  // CREATE CHART SPOTS
+  //============================================================
 
   List<FlSpot> _createSpots(
     _OverallProcessData item,
@@ -574,7 +697,7 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
     final spots = <FlSpot>[];
 
     for (final reading in item.readings) {
-      final timestamp = DateTime.tryParse(reading['created_at'].toString());
+      final timestamp = _readingTimestamp(reading);
 
       final value = valueGetter(reading);
 
@@ -582,26 +705,54 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
         continue;
       }
 
-      final minutes = max(
-        0.0,
-        timestamp.difference(item.record.startTime).inMilliseconds / 60000,
-      );
+      // Calculate elapsed time relative to this process.
+      final elapsedMilliseconds = timestamp
+          .difference(item.record.startTime)
+          .inMilliseconds;
+
+      // Ignore readings outside the process start time.
+      if (elapsedMilliseconds < 0) {
+        continue;
+      }
+
+      final minutes = elapsedMilliseconds / 60000.0;
 
       spots.add(FlSpot(minutes, value));
     }
 
+    // Ensure graph points are chronological.
+    spots.sort((a, b) => a.x.compareTo(b.x));
+
     return spots;
   }
+
+  //============================================================
+  // CONVERT SENSOR VALUE
+  //============================================================
 
   double? _toDouble(dynamic value) {
     if (value == null) return null;
 
     if (value is num) {
-      return value.toDouble();
+      final result = value.toDouble();
+
+      if (!result.isFinite) return null;
+
+      return result;
     }
 
-    return double.tryParse(value.toString());
+    final result = double.tryParse(value.toString());
+
+    if (result == null || !result.isFinite) {
+      return null;
+    }
+
+    return result;
   }
+
+  //============================================================
+  // PROCESS SERIES COLORS
+  //============================================================
 
   Color _seriesColor(int index) {
     const colors = [
@@ -620,6 +771,10 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
     return colors[index % colors.length];
   }
 
+  //============================================================
+  // FORMAT DATE AND TIME
+  //============================================================
+
   String _formatDateTime(DateTime dateTime) {
     final date =
         '${dateTime.day.toString().padLeft(2, '0')}/'
@@ -636,9 +791,9 @@ class _OverallDataGraphPageState extends State<OverallDataGraphPage> {
   }
 }
 
-// ============================================================
+//==============================================================
 // OVERALL PROCESS DATA
-// ============================================================
+//==============================================================
 
 class _OverallProcessData {
   final ProcessRecord record;
