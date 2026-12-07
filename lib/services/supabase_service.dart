@@ -5,6 +5,14 @@ class SupabaseService {
   final SupabaseClient _client = Supabase.instance.client;
 
   //============================================================
+  // PROCESS CONFIGURATION
+  //============================================================
+
+  static const int defaultDryingDuration = 300;
+  static const int minimumDryingDuration = 1;
+  static const int maximumDryingDuration = 18000;
+
+  //============================================================
   // CURRENT USER
   //============================================================
 
@@ -27,6 +35,32 @@ class SupabaseService {
   }
 
   //============================================================
+  // PROCESS ID VALIDATION
+  //============================================================
+
+  void _validateProcessId(int processId) {
+    if (processId <= 0) {
+      throw Exception('Invalid process ID.');
+    }
+  }
+
+  //============================================================
+  // TEMPERATURE VALIDATION
+  //============================================================
+
+  bool _validTemperature(double temperature) {
+    return temperature.isFinite && temperature >= 0 && temperature <= 1023.75;
+  }
+
+  //============================================================
+  // WEIGHT VALIDATION
+  //============================================================
+
+  bool _validWeight(double weight) {
+    return weight.isFinite && weight >= 0;
+  }
+
+  //============================================================
   // CREATE PROCESS
   //============================================================
 
@@ -36,26 +70,53 @@ class SupabaseService {
     required double initialWeight,
     required int duration,
     required String mode,
-    int dryingDurationSeconds = 300,
-    int smokingDurationSeconds = 300,
+    int dryingDurationSeconds = defaultDryingDuration,
   }) async {
     try {
       final userId = _currentUserId;
 
-      if (!targetTemperature.isFinite ||
-          !initialWeight.isFinite ||
-          initialWeight <= 0 ||
-          duration < 0 ||
-          dryingDurationSeconds < 0 ||
-          smokingDurationSeconds < 0) {
-        throw Exception('Invalid process configuration.');
-      }
+      //========================================================
+      // VALIDATE PROCESS MODE
+      //========================================================
 
       if (mode != 'Automatic' && mode != 'Manual') {
         throw Exception('Invalid process mode.');
       }
 
+      //========================================================
+      // VALIDATE PROCESS CONFIGURATION
+      //========================================================
+
+      if (!targetTemperature.isFinite ||
+          targetTemperature <= 0 ||
+          targetTemperature >= 110 ||
+          !initialWeight.isFinite ||
+          initialWeight <= 0 ||
+          duration < 0) {
+        throw Exception('Invalid process configuration.');
+      }
+
+      //========================================================
+      // VALIDATE AUTOMATIC DRYING DURATION
+      //========================================================
+
+      if (mode == 'Automatic' &&
+          (dryingDurationSeconds < minimumDryingDuration ||
+              dryingDurationSeconds > maximumDryingDuration)) {
+        throw Exception('Invalid automatic drying duration.');
+      }
+
+      // Manual mode does not use the automatic drying timer.
+
+      final savedDryingDuration = mode == 'Automatic'
+          ? dryingDurationSeconds
+          : 0;
+
       final utcStartTime = _toUtcString(startTime);
+
+      //========================================================
+      // INSERT PROCESS RECORD
+      //========================================================
 
       final response = await _client
           .from('processes')
@@ -65,8 +126,7 @@ class SupabaseService {
             'target_temperature': targetTemperature,
             'initial_weight': initialWeight,
             'duration': duration,
-            'drying_duration_seconds': dryingDurationSeconds,
-            'smoking_duration_seconds': smokingDurationSeconds,
+            'drying_duration_seconds': savedDryingDuration,
             'mode': mode,
             'status': 'RUNNING',
           })
@@ -80,104 +140,14 @@ class SupabaseService {
         'User=$userId, '
         'ID=$createdId, '
         'StartUTC=$utcStartTime, '
-        'Drying=$dryingDurationSeconds, '
-        'Smoking=$smokingDurationSeconds',
+        'Mode=$mode, '
+        'Drying=$savedDryingDuration seconds, '
+        'InitialWeight=$initialWeight kg',
       );
 
       return createdId;
     } catch (e) {
       debugPrint('SUPABASE CREATE PROCESS ERROR: $e');
-      rethrow;
-    }
-  }
-
-  //============================================================
-  // RECORD SMOKING START
-  //============================================================
-
-  Future<void> recordSmokingStart({
-    required int processId,
-    required DateTime smokingStartTime,
-  }) async {
-    try {
-      final userId = _currentUserId;
-
-      if (processId <= 0) {
-        throw Exception('Invalid process ID.');
-      }
-
-      final utcSmokingStart = _toUtcString(smokingStartTime);
-
-      final response = await _client
-          .from('processes')
-          .update({'smoking_start_time': utcSmokingStart})
-          .eq('user_id', userId)
-          .eq('id', processId)
-          .select('id');
-
-      if (response.isEmpty) {
-        throw Exception(
-          'Could not record smoking start for process $processId.',
-        );
-      }
-
-      debugPrint(
-        'SUPABASE SMOKING START SAVED: '
-        'User=$userId, '
-        'Process=$processId, '
-        'StartUTC=$utcSmokingStart',
-      );
-    } catch (e) {
-      debugPrint('SUPABASE SMOKING START ERROR: $e');
-      rethrow;
-    }
-  }
-
-  //============================================================
-  // RECORD SMOKING END
-  //============================================================
-
-  Future<void> recordSmokingEnd({
-    required int processId,
-    required DateTime smokingEndTime,
-    required int actualSmokingDurationSeconds,
-  }) async {
-    try {
-      final userId = _currentUserId;
-
-      if (processId <= 0) {
-        throw Exception('Invalid process ID.');
-      }
-
-      if (actualSmokingDurationSeconds < 0) {
-        throw Exception('Invalid actual smoking duration.');
-      }
-
-      final utcSmokingEnd = _toUtcString(smokingEndTime);
-
-      final response = await _client
-          .from('processes')
-          .update({
-            'smoking_end_time': utcSmokingEnd,
-            'actual_smoking_duration_seconds': actualSmokingDurationSeconds,
-          })
-          .eq('user_id', userId)
-          .eq('id', processId)
-          .select('id');
-
-      if (response.isEmpty) {
-        throw Exception('Could not record smoking end for process $processId.');
-      }
-
-      debugPrint(
-        'SUPABASE SMOKING END SAVED: '
-        'User=$userId, '
-        'Process=$processId, '
-        'EndUTC=$utcSmokingEnd, '
-        'ActualDuration=$actualSmokingDurationSeconds seconds',
-      );
-    } catch (e) {
-      debugPrint('SUPABASE SMOKING END ERROR: $e');
       rethrow;
     }
   }
@@ -192,13 +162,27 @@ class SupabaseService {
 
       final response = await _client
           .from('processes')
-          .select()
+          .select(
+            'id, '
+            'user_id, '
+            'start_time, '
+            'stop_time, '
+            'target_temperature, '
+            'initial_weight, '
+            'final_temperature, '
+            'final_weight, '
+            'weight_loss, '
+            'duration, '
+            'drying_duration_seconds, '
+            'mode, '
+            'status',
+          )
           .eq('user_id', userId)
           .neq('status', 'RUNNING')
           .order('start_time', ascending: false);
 
       debugPrint(
-        'SUPABASE HISTORY RESPONSE: '
+        'SUPABASE HISTORY SUCCESS: '
         'User=$userId, '
         'Records=${response.length}',
       );
@@ -211,58 +195,101 @@ class SupabaseService {
   }
 
   //============================================================
+  // FETCH ACTIVE PROCESS
+  //============================================================
+
+  // Available for future process-session recovery.
+  // MachineState must explicitly call this function
+  // before reconnecting a process to an existing database ID.
+
+  Future<Map<String, dynamic>?> fetchActiveProcess() async {
+    try {
+      final userId = _currentUserId;
+
+      final response = await _client
+          .from('processes')
+          .select(
+            'id, '
+            'user_id, '
+            'start_time, '
+            'target_temperature, '
+            'initial_weight, '
+            'duration, '
+            'drying_duration_seconds, '
+            'mode, '
+            'status',
+          )
+          .eq('user_id', userId)
+          .eq('status', 'RUNNING')
+          .order('start_time', ascending: false)
+          .limit(1)
+          .maybeSingle();
+
+      if (response == null) {
+        return null;
+      }
+
+      return Map<String, dynamic>.from(response);
+    } catch (e) {
+      debugPrint('SUPABASE ACTIVE PROCESS ERROR: $e');
+      rethrow;
+    }
+  }
+
+  //============================================================
   // ADD SENSOR READING
   //============================================================
+
+  // Temperature: degrees Celsius.
+  // Weight: kilograms.
+  //
+  // MachineState converts the ESP32 grams into kilograms.
+  // Unstable and invalid sensor readings must be rejected
+  // by MachineState before calling this function.
 
   Future<void> addSensorReading({
     required int processId,
     required double temperature,
     required double weight,
-    double? humidity,
     DateTime? recordedAt,
   }) async {
     try {
       final userId = _currentUserId;
 
-      if (processId <= 0) {
-        throw Exception('Invalid process ID.');
+      _validateProcessId(processId);
+
+      //========================================================
+      // VALIDATE SENSOR DATA
+      //========================================================
+
+      if (!_validTemperature(temperature)) {
+        throw Exception('Invalid chamber temperature.');
       }
 
-      if (!temperature.isFinite || !weight.isFinite) {
-        throw Exception('Invalid sensor reading.');
-      }
-
-      if (weight < 0) {
-        throw Exception('Weight cannot be negative.');
-      }
-
-      if (humidity != null && !humidity.isFinite) {
-        throw Exception('Invalid humidity reading.');
+      if (!_validWeight(weight)) {
+        throw Exception('Invalid fish weight.');
       }
 
       final timestamp = _toUtcString(recordedAt ?? DateTime.now());
 
-      final reading = <String, dynamic>{
+      //========================================================
+      // SAVE MAX6675 AND HX711 DATA ONLY
+      //========================================================
+
+      await _client.from('sensor_readings').insert({
         'user_id': userId,
         'process_id': processId,
         'temperature': temperature,
         'weight': weight,
         'recorded_at': timestamp,
-      };
-
-      if (humidity != null) {
-        reading['humidity'] = humidity;
-      }
-
-      await _client.from('sensor_readings').insert(reading);
+      });
 
       debugPrint(
         'SUPABASE SENSOR SAVED: '
         'User=$userId, '
         'Process=$processId, '
-        'Temperature=$temperature, '
-        'Weight=$weight, '
-        'Humidity=$humidity, '
+        'Temperature=${temperature.toStringAsFixed(2)} C, '
+        'Weight=${weight.toStringAsFixed(3)} kg, '
         'RecordedAt=$timestamp',
       );
     } catch (e) {
@@ -273,26 +300,31 @@ class SupabaseService {
 
   //============================================================
   // FETCH SENSOR READINGS
-  // LEGACY FUNCTION - KEEP
   //============================================================
+
+  // Retained for Process Graph and History Page.
+  // Only temperature and weight are retrieved.
 
   Future<List<Map<String, dynamic>>> fetchSensorReadings(int processId) async {
     try {
       final userId = _currentUserId;
 
-      if (processId <= 0) {
-        throw Exception('Invalid process ID.');
-      }
+      _validateProcessId(processId);
 
       final response = await _client
           .from('sensor_readings')
-          .select('temperature, weight, humidity, recorded_at, created_at')
+          .select(
+            'temperature, '
+            'weight, '
+            'recorded_at, '
+            'created_at',
+          )
           .eq('user_id', userId)
           .eq('process_id', processId)
           .order('recorded_at', ascending: true);
 
       debugPrint(
-        'SUPABASE SENSOR HISTORY: '
+        'SUPABASE SENSOR HISTORY SUCCESS: '
         'User=$userId, '
         'Process=$processId, '
         'Readings=${response.length}',
@@ -317,9 +349,7 @@ class SupabaseService {
     try {
       final userId = _currentUserId;
 
-      if (processId <= 0) {
-        throw Exception('Invalid process ID.');
-      }
+      _validateProcessId(processId);
 
       if (endTime.isBefore(startTime)) {
         throw Exception('Invalid process time range.');
@@ -327,12 +357,19 @@ class SupabaseService {
 
       final utcStartTime = startTime.toUtc();
 
+      // Retain the existing two-second allowance
+      // for sensor recording timestamps.
+
       final utcEndTime = endTime.toUtc().add(const Duration(seconds: 2));
 
       final response = await _client
           .from('sensor_readings')
           .select(
-            'process_id, temperature, weight, humidity, recorded_at, created_at',
+            'process_id, '
+            'temperature, '
+            'weight, '
+            'recorded_at, '
+            'created_at',
           )
           .eq('user_id', userId)
           .eq('process_id', processId)
@@ -341,7 +378,7 @@ class SupabaseService {
           .order('recorded_at', ascending: true);
 
       debugPrint(
-        'SUPABASE SENSOR RANGE: '
+        'SUPABASE SENSOR RANGE SUCCESS: '
         'User=$userId, '
         'Process=$processId, '
         'StartUTC=$utcStartTime, '
@@ -357,81 +394,50 @@ class SupabaseService {
   }
 
   //============================================================
-  // DELETE PROCESS
+  // FETCH ALL SENSOR READINGS FOR A USER
   //============================================================
 
-  Future<void> deleteProcess(int processId) async {
+  Future<List<Map<String, dynamic>>> fetchAllSensorReadings({
+    DateTime? startTime,
+    DateTime? endTime,
+  }) async {
     try {
       final userId = _currentUserId;
 
-      if (processId <= 0) {
-        throw Exception('Invalid process ID.');
+      if (startTime != null && endTime != null && endTime.isBefore(startTime)) {
+        throw Exception('Invalid sensor date range.');
       }
 
-      final processRecord = await _client
-          .from('processes')
-          .select('id, start_time, stop_time')
-          .eq('user_id', userId)
-          .eq('id', processId)
-          .maybeSingle();
-
-      if (processRecord == null) {
-        throw Exception('Process record $processId was not found.');
-      }
-
-      final startValue = processRecord['start_time'];
-
-      if (startValue == null) {
-        throw Exception(
-          'Process start time is missing. '
-          'Cannot safely delete sensor readings.',
-        );
-      }
-
-      final startTime = DateTime.parse(startValue.toString()).toUtc();
-
-      final stopValue = processRecord['stop_time'];
-
-      final endTime = stopValue != null
-          ? DateTime.parse(stopValue.toString())
-                .toUtc()
-                .add(const Duration(seconds: 2))
-          : DateTime.now().toUtc().add(const Duration(seconds: 2));
-
-      final sensorResponse = await _client
+      var query = _client
           .from('sensor_readings')
-          .delete()
-          .eq('user_id', userId)
-          .eq('process_id', processId)
-          .gte('recorded_at', _toUtcString(startTime))
-          .lte('recorded_at', _toUtcString(endTime))
-          .select('id');
+          .select(
+            'process_id, '
+            'temperature, '
+            'weight, '
+            'recorded_at, '
+            'created_at',
+          )
+          .eq('user_id', userId);
 
-      debugPrint(
-        'SUPABASE DELETE SENSOR SUCCESS: '
-        'User=$userId, '
-        'Process=$processId, '
-        'Deleted=${sensorResponse.length}',
-      );
-
-      final processResponse = await _client
-          .from('processes')
-          .delete()
-          .eq('user_id', userId)
-          .eq('id', processId)
-          .select('id');
-
-      if (processResponse.isEmpty) {
-        throw Exception('No process record was deleted for ID $processId.');
+      if (startTime != null) {
+        query = query.gte('recorded_at', _toUtcString(startTime));
       }
 
+      if (endTime != null) {
+        query = query.lte('recorded_at', _toUtcString(endTime));
+      }
+
+      final response = await query.order('recorded_at', ascending: true);
+
       debugPrint(
-        'SUPABASE DELETE PROCESS SUCCESS: '
+        'SUPABASE ALL SENSOR READINGS: '
         'User=$userId, '
-        'Process=$processId',
+        'Readings=${response.length}',
       );
+
+      return List<Map<String, dynamic>>.from(response);
     } catch (e) {
-      debugPrint('SUPABASE DELETE PROCESS ERROR: $e');
+      debugPrint('SUPABASE ALL SENSOR READINGS ERROR: $e');
       rethrow;
     }
   }
@@ -452,9 +458,11 @@ class SupabaseService {
     try {
       final userId = _currentUserId;
 
-      if (processId <= 0) {
-        throw Exception('Invalid process ID.');
-      }
+      _validateProcessId(processId);
+
+      //========================================================
+      // VALIDATE PROCESS COMPLETION STATUS
+      //========================================================
 
       const allowedStatuses = {'COMPLETED', 'STOPPED', 'FAULT'};
 
@@ -462,21 +470,71 @@ class SupabaseService {
         throw Exception('Invalid process completion status: $status');
       }
 
-      if (!finalTemperature.isFinite ||
-          !finalWeight.isFinite ||
-          !weightLoss.isFinite ||
-          finalWeight < 0 ||
-          weightLoss < 0 ||
+      //========================================================
+      // VALIDATE FINAL SENSOR MEASUREMENTS
+      //========================================================
+
+      if (!_validTemperature(finalTemperature) ||
+          !_validWeight(finalWeight) ||
+          !_validWeight(weightLoss) ||
           duration < 0) {
         throw Exception('Invalid final process measurements.');
       }
 
-      final utcStopTime = stopTime.toUtc();
+      //========================================================
+      // VERIFY PROCESS OWNERSHIP
+      //========================================================
+
+      final processRecord = await _client
+          .from('processes')
+          .select('id, start_time, initial_weight, status')
+          .eq('user_id', userId)
+          .eq('id', processId)
+          .maybeSingle();
+
+      if (processRecord == null) {
+        throw Exception('Process record $processId was not found.');
+      }
+
+      //========================================================
+      // VALIDATE STOP TIME
+      //========================================================
+
+      final startValue = processRecord['start_time'];
+
+      if (startValue != null) {
+        final startTime = DateTime.parse(startValue.toString()).toUtc();
+
+        if (stopTime.toUtc().isBefore(startTime)) {
+          throw Exception(
+            'Process stop time cannot be earlier '
+            'than its start time.',
+          );
+        }
+      }
+
+      //========================================================
+      // VALIDATE WEIGHT LOSS
+      //========================================================
+
+      final initialValue = processRecord['initial_weight'];
+
+      if (initialValue is num && initialValue.isFinite && initialValue >= 0) {
+        if (weightLoss > initialValue + 0.001) {
+          throw Exception('Weight loss cannot exceed initial weight.');
+        }
+      }
+
+      //========================================================
+      // UPDATE FINAL PROCESS RECORD
+      //========================================================
+
+      final utcStopTime = _toUtcString(stopTime);
 
       final response = await _client
           .from('processes')
           .update({
-            'stop_time': _toUtcString(utcStopTime),
+            'stop_time': utcStopTime,
             'final_temperature': finalTemperature,
             'final_weight': finalWeight,
             'weight_loss': weightLoss,
@@ -496,11 +554,116 @@ class SupabaseService {
         'User=$userId, '
         'Process=$processId, '
         'Status=$status, '
-        'StopUTC=${_toUtcString(utcStopTime)}',
+        'FinalTemperature=$finalTemperature C, '
+        'FinalWeight=$finalWeight kg, '
+        'WeightLoss=$weightLoss kg, '
+        'Duration=$duration seconds, '
+        'StopUTC=$utcStopTime',
       );
     } catch (e) {
       debugPrint('SUPABASE FINISH PROCESS ERROR: $e');
       rethrow;
+    }
+  }
+
+  //============================================================
+  // DELETE PROCESS
+  //============================================================
+
+  Future<void> deleteProcess(int processId) async {
+    try {
+      final userId = _currentUserId;
+
+      _validateProcessId(processId);
+
+      //========================================================
+      // VERIFY PROCESS OWNERSHIP AND STATUS
+      //========================================================
+
+      final processRecord = await _client
+          .from('processes')
+          .select('id, status')
+          .eq('user_id', userId)
+          .eq('id', processId)
+          .maybeSingle();
+
+      if (processRecord == null) {
+        throw Exception('Process record $processId was not found.');
+      }
+
+      // Do not delete an active process.
+
+      if (processRecord['status'] == 'RUNNING') {
+        throw Exception('Cannot delete a running process.');
+      }
+
+      //========================================================
+      // DELETE SENSOR READINGS FOR THIS PROCESS
+      //========================================================
+
+      final sensorResponse = await _client
+          .from('sensor_readings')
+          .delete()
+          .eq('user_id', userId)
+          .eq('process_id', processId)
+          .select('id');
+
+      debugPrint(
+        'SUPABASE DELETE SENSOR SUCCESS: '
+        'User=$userId, '
+        'Process=$processId, '
+        'Deleted=${sensorResponse.length}',
+      );
+
+      //========================================================
+      // DELETE PROCESS RECORD
+      //========================================================
+
+      final processResponse = await _client
+          .from('processes')
+          .delete()
+          .eq('user_id', userId)
+          .eq('id', processId)
+          .neq('status', 'RUNNING')
+          .select('id');
+
+      if (processResponse.isEmpty) {
+        throw Exception('No process record was deleted for ID $processId.');
+      }
+
+      debugPrint(
+        'SUPABASE DELETE PROCESS SUCCESS: '
+        'User=$userId, '
+        'Process=$processId',
+      );
+    } catch (e) {
+      debugPrint('SUPABASE DELETE PROCESS ERROR: $e');
+      rethrow;
+    }
+  }
+
+  //============================================================
+  // CHECK SUPABASE CONNECTION
+  //============================================================
+
+  Future<bool> checkConnection() async {
+    try {
+      final userId = _currentUserId;
+
+      await _client
+          .from('processes')
+          .select('id')
+          .eq('user_id', userId)
+          .limit(1)
+          .timeout(const Duration(seconds: 5));
+
+      debugPrint('SUPABASE CONNECTION: CONNECTED');
+
+      return true;
+    } catch (e) {
+      debugPrint('SUPABASE CONNECTION ERROR: $e');
+
+      return false;
     }
   }
 }

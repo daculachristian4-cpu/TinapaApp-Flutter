@@ -5,22 +5,20 @@ class ProcessRecord {
   final DateTime startTime;
   final DateTime endTime;
 
+  // Total process duration and configured drying duration.
   final int actualDurationSeconds;
+  final int dryingDurationSeconds;
 
+  // Temperature values in Celsius.
   final double targetTemperature;
+  final double finalTemperature;
 
+  // Weight values in kilograms.
   final double initialWeight;
   final double finalWeight;
 
-  final double finalTemperature;
-
   final String mode;
   final String status;
-
-  // Actual smoking timestamps and duration
-  final DateTime? smokingStartTime;
-  final DateTime? smokingEndTime;
-  final int? actualSmokingDurationSeconds;
 
   ProcessRecord({
     required this.processId,
@@ -34,10 +32,34 @@ class ProcessRecord {
     required this.finalTemperature,
     required this.mode,
     required this.status,
-    this.smokingStartTime,
-    this.smokingEndTime,
-    this.actualSmokingDurationSeconds,
+    this.dryingDurationSeconds = 0,
   });
+
+  //============================================================
+  // DATABASE VALUE HELPERS
+  //============================================================
+
+  static double _asDouble(dynamic value, {double fallback = 0.0}) {
+    final number = value is num
+        ? value.toDouble()
+        : double.tryParse(value?.toString() ?? '');
+
+    if (number == null || !number.isFinite) {
+      return fallback;
+    }
+
+    return number;
+  }
+
+  static int _asInt(dynamic value, {int fallback = 0}) {
+    final number = value is num ? value : num.tryParse(value?.toString() ?? '');
+
+    if (number == null || !number.isFinite) {
+      return fallback;
+    }
+
+    return number.toInt();
+  }
 
   //============================================================
   // SUPABASE MAP TO PROCESS RECORD
@@ -46,78 +68,88 @@ class ProcessRecord {
   factory ProcessRecord.fromMap(Map<String, dynamic> map) {
     final start = DateTime.parse(map['start_time'].toString()).toLocal();
 
-    final endValue = map['stop_time'];
+    final end =
+        DateTime.tryParse(map['stop_time']?.toString() ?? '')?.toLocal() ??
+        start;
 
-    final end = endValue != null
-        ? DateTime.parse(endValue.toString()).toLocal()
-        : start;
-
-    final smokingStartValue = map['smoking_start_time'];
-    final smokingEndValue = map['smoking_end_time'];
+    final initial = _asDouble(map['initial_weight']);
 
     return ProcessRecord(
-      processId: (map['id'] as num).toInt(),
+      processId: _asInt(map['id']),
 
       date: start,
+
       startTime: start,
+
       endTime: end,
 
-      actualDurationSeconds: (map['duration'] as num?)?.toInt() ?? 0,
+      // Actual total process duration.
+      actualDurationSeconds: _asInt(map['duration']),
 
-      targetTemperature: (map['target_temperature'] as num?)?.toDouble() ?? 0.0,
+      // Configured automatic heater countdown.
+      dryingDurationSeconds: _asInt(map['drying_duration_seconds']),
 
-      initialWeight: (map['initial_weight'] as num?)?.toDouble() ?? 0.0,
+      targetTemperature: _asDouble(map['target_temperature']),
 
-      finalWeight: (map['final_weight'] as num?)?.toDouble() ?? 0.0,
+      initialWeight: initial,
 
-      finalTemperature: (map['final_temperature'] as num?)?.toDouble() ?? 0.0,
+      finalWeight: _asDouble(map['final_weight'], fallback: initial),
+
+      finalTemperature: _asDouble(map['final_temperature']),
 
       mode: map['mode']?.toString() ?? 'Unknown',
 
       status: map['status']?.toString() ?? 'UNKNOWN',
-
-      smokingStartTime: smokingStartValue != null
-          ? DateTime.parse(smokingStartValue.toString()).toLocal()
-          : null,
-
-      smokingEndTime: smokingEndValue != null
-          ? DateTime.parse(smokingEndValue.toString()).toLocal()
-          : null,
-
-      actualSmokingDurationSeconds:
-          (map['actual_smoking_duration_seconds'] as num?)?.toInt(),
     );
   }
 
   //============================================================
-  // PROCESS RECORD TO MAP
+  // PROCESS RECORD TO SUPABASE MAP
   //============================================================
 
   Map<String, dynamic> toMap() {
     return {
       'id': processId,
+
       'start_time': startTime.toUtc().toIso8601String(),
+
       'stop_time': endTime.toUtc().toIso8601String(),
+
       'duration': actualDurationSeconds,
+
+      'drying_duration_seconds': isManual ? 0 : dryingDurationSeconds,
+
       'target_temperature': targetTemperature,
-      'initial_weight': initialWeight,
-      'final_weight': finalWeight,
+
       'final_temperature': finalTemperature,
+
+      'initial_weight': initialWeight,
+
+      'final_weight': finalWeight,
+
+      'weight_loss': weightLoss,
+
       'mode': mode,
+
       'status': status,
-      'smoking_start_time': smokingStartTime?.toUtc().toIso8601String(),
-      'smoking_end_time': smokingEndTime?.toUtc().toIso8601String(),
-      'actual_smoking_duration_seconds': actualSmokingDurationSeconds,
     };
   }
 
   //============================================================
-  // WEIGHT LOSS
+  // WEIGHT LOSS - KILOGRAMS
   //============================================================
 
   double get weightLoss {
+    if (!initialWeight.isFinite ||
+        !finalWeight.isFinite ||
+        initialWeight <= 0 ||
+        finalWeight < 0) {
+      return 0.0;
+    }
+
     final loss = initialWeight - finalWeight;
-    return loss < 0 ? 0 : loss;
+
+    return loss < 0 ? 0.0 : loss;
   }
 
   //============================================================
@@ -125,43 +157,124 @@ class ProcessRecord {
   //============================================================
 
   double get weightLossPercentage {
-    if (initialWeight <= 0) return 0;
+    if (!initialWeight.isFinite || initialWeight <= 0) {
+      return 0.0;
+    }
 
-    return (weightLoss / initialWeight) * 100;
+    return ((weightLoss / initialWeight) * 100).clamp(0.0, 100.0).toDouble();
   }
 
   //============================================================
-  // DURATION TEXT
+  // WEIGHT CONVERSION - KILOGRAMS TO GRAMS
   //============================================================
 
-  String get durationText {
-    final minutes = actualDurationSeconds ~/ 60;
-    final seconds = actualDurationSeconds % 60;
+  double get initialWeightGrams => initialWeight * 1000.0;
+
+  double get finalWeightGrams => finalWeight * 1000.0;
+
+  double get weightLossGrams => weightLoss * 1000.0;
+
+  //============================================================
+  // FORMATTED WEIGHT VALUES
+  //============================================================
+
+  String get formattedInitialWeight =>
+      '${initialWeightGrams.toStringAsFixed(2)} g';
+
+  String get formattedFinalWeight => '${finalWeightGrams.toStringAsFixed(2)} g';
+
+  String get formattedWeightLoss => '${weightLossGrams.toStringAsFixed(2)} g';
+
+  String get formattedWeightLossPercentage =>
+      '${weightLossPercentage.toStringAsFixed(2)}%';
+
+  //============================================================
+  // FORMATTED TEMPERATURE VALUES
+  //============================================================
+
+  String get formattedTargetTemperature =>
+      '${targetTemperature.toStringAsFixed(2)}°C';
+
+  String get formattedFinalTemperature =>
+      '${finalTemperature.toStringAsFixed(2)}°C';
+
+  //============================================================
+  // DURATION FORMAT HELPER
+  //============================================================
+
+  String _formatDuration(int totalSeconds) {
+    final safeSeconds = totalSeconds < 0 ? 0 : totalSeconds;
+
+    final minutes = safeSeconds ~/ 60;
+
+    final seconds = safeSeconds % 60;
 
     return '${minutes.toString().padLeft(2, '0')}:'
         '${seconds.toString().padLeft(2, '0')}';
   }
 
   //============================================================
-  // SMOKING DURATION TEXT
+  // ACTUAL TOTAL PROCESS DURATION
   //============================================================
 
-  String get smokingDurationText {
-    final seconds = actualSmokingDurationSeconds ?? 0;
-    final minutes = seconds ~/ 60;
-    final remainingSeconds = seconds % 60;
+  String get durationText => _formatDuration(actualDurationSeconds);
 
-    return '${minutes.toString().padLeft(2, '0')}:'
-        '${remainingSeconds.toString().padLeft(2, '0')}';
+  //============================================================
+  // CONFIGURED AUTOMATIC DRYING DURATION
+  //============================================================
+
+  String get dryingDurationText {
+    if (isManual) {
+      return 'Manual';
+    }
+
+    if (dryingDurationSeconds <= 0) {
+      return 'No data';
+    }
+
+    return _formatDuration(dryingDurationSeconds);
   }
 
   //============================================================
-  // STATUS HELPERS
+  // PROCESS MODE HELPERS
   //============================================================
 
-  bool get isCompleted => status.toUpperCase() == 'COMPLETED';
+  bool get isAutomatic => mode.trim().toUpperCase() == 'AUTOMATIC';
 
-  bool get isStopped => status.toUpperCase() == 'STOPPED';
+  bool get isManual => mode.trim().toUpperCase() == 'MANUAL';
 
-  bool get isFault => status.toUpperCase() == 'FAULT';
+  //============================================================
+  // PROCESS STATUS HELPERS
+  //============================================================
+
+  bool get isCompleted => status.trim().toUpperCase() == 'COMPLETED';
+
+  bool get isStopped => status.trim().toUpperCase() == 'STOPPED';
+
+  bool get isFault => status.trim().toUpperCase() == 'FAULT';
+
+  bool get isRunning => status.trim().toUpperCase() == 'RUNNING';
+
+  //============================================================
+  // FORMATTED PROCESS STATUS
+  //============================================================
+
+  String get statusText {
+    switch (status.trim().toUpperCase()) {
+      case 'COMPLETED':
+        return 'Completed';
+
+      case 'STOPPED':
+        return 'Stopped';
+
+      case 'FAULT':
+        return 'Heater Fault';
+
+      case 'RUNNING':
+        return 'Running';
+
+      default:
+        return 'Unknown';
+    }
+  }
 }
