@@ -1,3 +1,4 @@
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -49,7 +50,9 @@ class SupabaseService {
   //============================================================
 
   bool _validTemperature(double temperature) {
-    return temperature.isFinite && temperature >= 0 && temperature <= 1023.75;
+    return temperature.isFinite &&
+        temperature >= 0 &&
+        temperature <= 1023.75;
   }
 
   //============================================================
@@ -270,7 +273,9 @@ class SupabaseService {
         throw Exception('Invalid fish weight.');
       }
 
-      final timestamp = _toUtcString(recordedAt ?? DateTime.now());
+      final timestamp = _toUtcString(
+        recordedAt ?? DateTime.now(),
+      );
 
       //========================================================
       // SAVE MAX6675 AND HX711 DATA ONLY
@@ -305,7 +310,9 @@ class SupabaseService {
   // Retained for Process Graph and History Page.
   // Only temperature and weight are retrieved.
 
-  Future<List<Map<String, dynamic>>> fetchSensorReadings(int processId) async {
+  Future<List<Map<String, dynamic>>> fetchSensorReadings(
+    int processId,
+  ) async {
     try {
       final userId = _currentUserId;
 
@@ -360,7 +367,9 @@ class SupabaseService {
       // Retain the existing two-second allowance
       // for sensor recording timestamps.
 
-      final utcEndTime = endTime.toUtc().add(const Duration(seconds: 2));
+      final utcEndTime = endTime.toUtc().add(
+        const Duration(seconds: 2),
+      );
 
       final response = await _client
           .from('sensor_readings')
@@ -404,7 +413,9 @@ class SupabaseService {
     try {
       final userId = _currentUserId;
 
-      if (startTime != null && endTime != null && endTime.isBefore(startTime)) {
+      if (startTime != null &&
+          endTime != null &&
+          endTime.isBefore(startTime)) {
         throw Exception('Invalid sensor date range.');
       }
 
@@ -420,14 +431,23 @@ class SupabaseService {
           .eq('user_id', userId);
 
       if (startTime != null) {
-        query = query.gte('recorded_at', _toUtcString(startTime));
+        query = query.gte(
+          'recorded_at',
+          _toUtcString(startTime),
+        );
       }
 
       if (endTime != null) {
-        query = query.lte('recorded_at', _toUtcString(endTime));
+        query = query.lte(
+          'recorded_at',
+          _toUtcString(endTime),
+        );
       }
 
-      final response = await query.order('recorded_at', ascending: true);
+      final response = await query.order(
+        'recorded_at',
+        ascending: true,
+      );
 
       debugPrint(
         'SUPABASE ALL SENSOR READINGS: '
@@ -464,10 +484,16 @@ class SupabaseService {
       // VALIDATE PROCESS COMPLETION STATUS
       //========================================================
 
-      const allowedStatuses = {'COMPLETED', 'STOPPED', 'FAULT'};
+      const allowedStatuses = {
+        'COMPLETED',
+        'STOPPED',
+        'FAULT',
+      };
 
       if (!allowedStatuses.contains(status)) {
-        throw Exception('Invalid process completion status: $status');
+        throw Exception(
+          'Invalid process completion status: $status',
+        );
       }
 
       //========================================================
@@ -493,7 +519,9 @@ class SupabaseService {
           .maybeSingle();
 
       if (processRecord == null) {
-        throw Exception('Process record $processId was not found.');
+        throw Exception(
+          'Process record $processId was not found.',
+        );
       }
 
       //========================================================
@@ -503,7 +531,9 @@ class SupabaseService {
       final startValue = processRecord['start_time'];
 
       if (startValue != null) {
-        final startTime = DateTime.parse(startValue.toString()).toUtc();
+        final startTime = DateTime.parse(
+          startValue.toString(),
+        ).toUtc();
 
         if (stopTime.toUtc().isBefore(startTime)) {
           throw Exception(
@@ -519,9 +549,13 @@ class SupabaseService {
 
       final initialValue = processRecord['initial_weight'];
 
-      if (initialValue is num && initialValue.isFinite && initialValue >= 0) {
+      if (initialValue is num &&
+          initialValue.isFinite &&
+          initialValue >= 0) {
         if (weightLoss > initialValue + 0.001) {
-          throw Exception('Weight loss cannot exceed initial weight.');
+          throw Exception(
+            'Weight loss cannot exceed initial weight.',
+          );
         }
       }
 
@@ -546,7 +580,9 @@ class SupabaseService {
           .select('id');
 
       if (response.isEmpty) {
-        throw Exception('No process record was updated for ID $processId.');
+        throw Exception(
+          'No process record was updated for ID $processId.',
+        );
       }
 
       debugPrint(
@@ -567,7 +603,7 @@ class SupabaseService {
   }
 
   //============================================================
-  // DELETE PROCESS
+  // DELETE PROCESS - UPDATED
   //============================================================
 
   Future<void> deleteProcess(int processId) async {
@@ -587,14 +623,42 @@ class SupabaseService {
           .eq('id', processId)
           .maybeSingle();
 
+      //========================================================
+      // HANDLE MISSING OR INACCESSIBLE PROCESS RECORD
+      //========================================================
+
+      // A process may still exist in the application's local
+      // history even when it is no longer available in Supabase.
+      //
+      // Returning normally allows MachineState to remove the
+      // stale local history entry and refresh the History Page.
+      //
+      // User ownership filters and RLS remain enforced.
+      // A missing response does not prove that a database
+      // record belonging to another user has been deleted.
+
       if (processRecord == null) {
-        throw Exception('Process record $processId was not found.');
+        debugPrint(
+          'SUPABASE DELETE SKIPPED: '
+          'User=$userId, '
+          'Process=$processId, '
+          'Record is absent or inaccessible. '
+          'Allowing local history cleanup.',
+        );
+
+        return;
       }
+
+      //========================================================
+      // PROTECT ACTIVE PROCESS
+      //========================================================
 
       // Do not delete an active process.
 
       if (processRecord['status'] == 'RUNNING') {
-        throw Exception('Cannot delete a running process.');
+        throw Exception(
+          'Cannot delete a running process.',
+        );
       }
 
       //========================================================
@@ -628,7 +692,9 @@ class SupabaseService {
           .select('id');
 
       if (processResponse.isEmpty) {
-        throw Exception('No process record was deleted for ID $processId.');
+        throw Exception(
+          'No process record was deleted for ID $processId.',
+        );
       }
 
       debugPrint(
@@ -637,7 +703,10 @@ class SupabaseService {
         'Process=$processId',
       );
     } catch (e) {
-      debugPrint('SUPABASE DELETE PROCESS ERROR: $e');
+      debugPrint(
+        'SUPABASE DELETE PROCESS ERROR: $e',
+      );
+
       rethrow;
     }
   }

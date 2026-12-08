@@ -226,16 +226,15 @@ class _TinapaAppState extends State<TinapaApp> {
   }
 }
 
-// ============================================================
-// AUTH GATE
-// ============================================================
 
 class _AuthGate extends StatelessWidget {
   final bool isDarkMode;
-
   final ValueChanged<bool> onThemeChanged;
 
-  const _AuthGate({required this.isDarkMode, required this.onThemeChanged});
+  const _AuthGate({
+    required this.isDarkMode,
+    required this.onThemeChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -249,25 +248,26 @@ class _AuthGate extends StatelessWidget {
           return const _TinapaLoadingScreen();
         }
 
-        final session = snapshot.data?.session ?? supabase.auth.currentSession;
+        final session = supabase.auth.currentSession;
 
-        if (session != null) {
+        final user = session?.user;
+
+        if (session != null && isAuthorizedAdmin(user)) {
           return DashboardPage(
             isDarkMode: isDarkMode,
-
             onThemeChanged: onThemeChanged,
           );
         }
 
         return LoginPage(
           isDarkMode: isDarkMode,
-
           onThemeChanged: onThemeChanged,
         );
       },
     );
   }
 }
+
 
 // ============================================================
 // DASHBOARD PAGE
@@ -301,14 +301,13 @@ class _DashboardPageState extends State<DashboardPage> {
 
   bool _supabaseConnected = false;
 
-  String _vendorName = 'Loading...';
-
   final Connectivity _connectivity = Connectivity();
 
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   ConnectivityResult _connectionType = ConnectivityResult.none;
 
+  
   // ==========================================================
   // INITIALIZATION
   // ==========================================================
@@ -321,7 +320,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
     _initConnectivity();
 
-    _loadVendorProfile();
+    _checkSupabaseConnection();
 
     _loadApp();
   }
@@ -330,43 +329,43 @@ class _DashboardPageState extends State<DashboardPage> {
   // LOAD VENDOR PROFILE AND CHECK DATABASE CONNECTION
   // ==========================================================
 
-  Future<void> _loadVendorProfile() async {
-    try {
-      final user = Supabase.instance.client.auth.currentUser;
+ 
+  // ==========================================================
+  // CHECK SUPABASE DATABASE CONNECTION
+  // ==========================================================
 
-      if (user == null) {
+  Future<void> _checkSupabaseConnection() async {
+    try {
+      final supabase = Supabase.instance.client;
+      final user = supabase.auth.currentUser;
+
+      if (!isAuthorizedAdmin(user)) {
         if (!mounted) return;
 
         setState(() {
-          _vendorName = 'No vendor';
-
           _supabaseConnected = false;
         });
 
         return;
       }
 
-      final response = await Supabase.instance.client
-          .from('vendor_profiles')
-          .select('vendor_name')
-          .eq('user_id', user.id)
-          .maybeSingle();
+      await supabase
+          .from('processes')
+          .select('id')
+          .eq('user_id', user!.id)
+          .limit(1);
 
       if (!mounted) return;
 
       setState(() {
-        _vendorName = response?['vendor_name']?.toString() ?? 'Not set';
-
         _supabaseConnected = true;
       });
     } catch (e) {
-      debugPrint('DASHBOARD VENDOR PROFILE ERROR: $e');
+      debugPrint('SUPABASE CONNECTION ERROR: $e');
 
       if (!mounted) return;
 
       setState(() {
-        _vendorName = 'Not available';
-
         _supabaseConnected = false;
       });
     }
@@ -1656,6 +1655,11 @@ class _DashboardPageState extends State<DashboardPage> {
   // USER INFORMATION
   // ==========================================================
 
+  
+  // ==========================================================
+  // ADMINISTRATOR INFORMATION
+  // ==========================================================
+
   Widget _userInformationCard({required String userEmail}) {
     return Container(
       width: double.infinity,
@@ -1683,19 +1687,22 @@ class _DashboardPageState extends State<DashboardPage> {
 
         children: [
           const Text(
-            'User Information',
+            'Administrator Information',
 
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+            ),
           ),
 
           const SizedBox(height: 14),
 
           _dashboardInfoRow(
-            icon: Icons.store,
+            icon: Icons.admin_panel_settings_outlined,
 
-            title: 'Vendor Name',
+            title: 'Account',
 
-            value: _vendorName,
+            value: 'Administrator',
           ),
 
           const SizedBox(height: 12),
@@ -1715,22 +1722,23 @@ class _DashboardPageState extends State<DashboardPage> {
 
             title: 'Role',
 
-            value: 'Operator',
+            value: 'Administrator',
           ),
 
           const SizedBox(height: 12),
 
           _dashboardInfoRow(
-            icon: Icons.lock_outline,
+            icon: Icons.verified_user_outlined,
 
             title: 'Access',
 
-            value: 'Standard',
+            value: 'Full Machine Access',
           ),
         ],
       ),
     );
   }
+
 
   // ==========================================================
   // DASHBOARD INFORMATION ROW

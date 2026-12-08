@@ -2469,6 +2469,7 @@ class MachineState extends ChangeNotifier {
     return _finishFromMasterStatus(confirmedStatus);
   }
 
+  
   //============================================================
   // FINALIZE LOCAL PROCESS AND SUPABASE RECORD
   //============================================================
@@ -2534,6 +2535,10 @@ class MachineState extends ChangeNotifier {
 
         actualDurationSeconds: elapsedSeconds,
 
+        // UPDATED: Preserve configured drying duration.
+        dryingDurationSeconds:
+            isAutomaticMode ? heaterIntervalDuration : 0,
+
         targetTemperature: targetTemperature,
 
         initialWeight: initialWeight,
@@ -2563,7 +2568,11 @@ class MachineState extends ChangeNotifier {
       // UPDATE SUPABASE PROCESS RECORD
       //========================================================
 
-      if (processId != null) {
+      // UPDATED: Track successful database synchronization.
+
+      bool databaseUpdateSuccessful = false;
+
+      if (processId != null && processId > 0) {
         try {
           await _supabaseService.finishProcess(
             processId: processId,
@@ -2581,6 +2590,8 @@ class MachineState extends ChangeNotifier {
             status: status,
           );
 
+          databaseUpdateSuccessful = true;
+
           debugPrint(
             'SUPABASE PROCESS UPDATED: '
             'ID=$processId, Status=$status',
@@ -2591,13 +2602,40 @@ class MachineState extends ChangeNotifier {
             'but Supabase update failed: $e',
           );
         }
+      } else {
+        debugPrint(
+          'SUPABASE PROCESS UPDATE SKIPPED: '
+          'No valid database process ID.',
+        );
       }
 
       //========================================================
       // ADD PROCESS TO LOCAL HISTORY
       //========================================================
 
-      history.insert(0, record);
+      // UPDATED: Only display successfully saved records
+      // in the local process history.
+
+      if (databaseUpdateSuccessful) {
+        // Prevent duplicate records with the same process ID.
+
+        history.removeWhere(
+          (existingRecord) =>
+              existingRecord.processId == record.processId,
+        );
+
+        history.insert(0, record);
+
+        debugPrint(
+          'LOCAL HISTORY UPDATED: '
+          'Process=${record.processId}',
+        );
+      } else {
+        debugPrint(
+          'LOCAL HISTORY INSERT SKIPPED: '
+          'Process was not successfully saved to Supabase.',
+        );
+      }
 
       //========================================================
       // PRESERVE FINAL SENSOR SNAPSHOTS
@@ -2770,25 +2808,56 @@ class MachineState extends ChangeNotifier {
     // until the next process starts.
   }
 
+  
   //============================================================
-  // DELETE HISTORY RECORD
+  // DELETE HISTORY RECORD - UPDATED
   //============================================================
 
   Future<void> deleteHistoryRecord(int processId) async {
     try {
-      if (processId > 0) {
-        await _supabaseService.deleteProcess(processId);
+      //========================================================
+      // VALIDATE PROCESS ID
+      //========================================================
+
+      if (processId <= 0) {
+        throw Exception(
+          'Cannot delete history record with an invalid process ID.',
+        );
       }
 
-      history.removeWhere((record) => record.processId == processId);
+      //========================================================
+      // DELETE PROCESS FROM SUPABASE
+      //========================================================
+
+      await _supabaseService.deleteProcess(processId);
+
+      //========================================================
+      // REMOVE PROCESS FROM LOCAL HISTORY
+      //========================================================
+
+      history.removeWhere(
+        (record) => record.processId == processId,
+      );
+
+      //========================================================
+      // REFRESH HISTORY PAGE
+      //========================================================
 
       notifyListeners();
+
+      debugPrint(
+        'LOCAL HISTORY DELETE SUCCESS: '
+        'Process=$processId',
+      );
     } catch (e) {
-      debugPrint('Failed to delete process record: $e');
+      debugPrint(
+        'Failed to delete process record: $e',
+      );
 
       rethrow;
     }
   }
+
 
   //============================================================
   // RESET SETTINGS
