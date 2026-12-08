@@ -2189,8 +2189,9 @@ class MachineState extends ChangeNotifier {
       //========================================================
 
       if (esp32Running && !machineRunning && status['automaticProcessActive'] != true) {
-        // System ON / preheat / tare are not a recorded drying session.
+        // Manual monitoring is independent of a recorded drying session.
         _applyStatus(status);
+        _addChartPoint();
         if ((normalCoolingActive || safetyCoolingActive) &&
             !heaterOn && !c100ControllerPower && fanOn && exhaustRunning &&
             hasActualTemperature &&
@@ -2662,16 +2663,16 @@ class MachineState extends ChangeNotifier {
   //============================================================
 
   void _addChartPoint() {
-    if (!machineRunning ||
-        !esp32Connected ||
-        !hasActualTemperature ||
-        !hasActualWeight ||
-        currentTemperature == null ||
-        currentWeight == null ||
-        currentWeight! <= 0 ||
-        weightStatus != 'STABLE') {
-      return;
-    }
+    if (!physicalSystemOn || !esp32Connected) return;
+
+    // Each live sensor is independent. NaN represents missing data, not zero.
+    // Signed stable weight is retained for diagnostics (e.g. tare drift).
+    final temperature = hasActualTemperature &&
+            _lastTemperatureReceivedAt != null &&
+            DateTime.now().difference(_lastTemperatureReceivedAt!) < temperatureTimeout
+        ? currentTemperature! : double.nan;
+    final weight = hasActualWeight ? currentWeight! : double.nan;
+    if (!temperature.isFinite && !weight.isFinite) return;
 
     final now = DateTime.now();
 
@@ -2686,9 +2687,9 @@ class MachineState extends ChangeNotifier {
 
     chartLabels.add(label);
 
-    temperatureData.add(currentTemperature!);
+    temperatureData.add(temperature);
 
-    weightData.add(currentWeight!);
+    weightData.add(weight);
 
     // Keep the latest 30 live graph points.
 
