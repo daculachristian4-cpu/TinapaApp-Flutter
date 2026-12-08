@@ -115,6 +115,37 @@ class _MachineControlPageState extends State<MachineControlPage> {
   // TEMPERATURE DISPLAY
   //============================================================
 
+  bool get _validStartInputs {
+    final target = double.tryParse(targetController.text.trim());
+    if (target == null || !target.isFinite || target < 30 ||
+        target >= MachineState.heaterFaultTemperature) return false;
+    if (isAutomatic) {
+      final minutes = int.tryParse(heaterMinutesController.text.trim());
+      final seconds = int.tryParse(heaterSecondsController.text.trim());
+      if (minutes == null || seconds == null || minutes < 0 ||
+          minutes > 300 || seconds < 0 || seconds > 59) return false;
+      final total = minutes * 60 + seconds;
+      return total >= MachineState.minimumDryingDuration &&
+          total <= MachineState.maximumDryingDuration;
+    }
+    final weight = double.tryParse(weightController.text.trim());
+    return weight != null && weight.isFinite && weight > 0 && weight <= 100;
+  }
+
+  Future<void> _changeMachinePower(bool on) async {
+    if (isBusy) return;
+    setState(() => _relayCommandInProgress = true);
+    try {
+      await machine.setMachinePower(on);
+      if (mounted) _showMessage(on ? 'Machine ON confirmed.' :
+          'OFF requested. Cooling may continue until safe shutdown.');
+    } catch (e) {
+      if (mounted) _showMessage('Power command unconfirmed: $e');
+    } finally {
+      if (mounted) setState(() => _relayCommandInProgress = false);
+    }
+  }
+
   String get temperatureDisplay {
     if (!machine.esp32Connected) {
       return 'Disconnected';
@@ -186,8 +217,9 @@ class _MachineControlPageState extends State<MachineControlPage> {
         machine.isManualMode && machine.machineRunning;
 
     final bool normalManualOperation =
-        manualModeActive &&
-        machine.processStage == 'MANUAL' &&
+        ((manualModeActive && machine.processStage == 'MANUAL') ||
+          (machine.physicalSystemOn && !machine.machineRunning && !machine.preparing)) &&
+        !machine.normalCoolingActive &&
         !machine.heaterFault &&
         !machine.faultCoolingMode &&
         !machine.safetyCoolingActive;
@@ -240,8 +272,41 @@ class _MachineControlPageState extends State<MachineControlPage> {
           const SizedBox(height: 20),
 
           //====================================================
-          // MACHINE MODE
+          // MACHINE POWER
           //====================================================
+          _controlCard(
+            context: context,
+            title: 'Machine Power',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(!machine.esp32Connected ? 'Unknown - disconnected' :
+                    machine.safetyCoolingActive || machine.normalCoolingActive ? 'Cooling' :
+                    machine.physicalSystemOn ? 'SYSTEM ON' : 'SYSTEM OFF'),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(child: ElevatedButton(
+                    onPressed: !machine.esp32Connected || isBusy ||
+                        machine.physicalSystemOn || machine.heaterFault ||
+                        machine.normalCoolingActive || machine.safetyCoolingActive
+                        ? null : () => _changeMachinePower(true),
+                    child: const Text('MACHINE ON'),
+                  )),
+                  const SizedBox(width: 8),
+                  Expanded(child: OutlinedButton(
+                    onPressed: !machine.esp32Connected || isBusy ||
+                        !machine.physicalSystemOn || machine.heaterFault ||
+                        machine.normalCoolingActive || machine.safetyCoolingActive
+                        ? null : () => _changeMachinePower(false),
+                    child: const Text('MACHINE OFF'),
+                  )),
+                ]),
+                if (!machine.physicalSystemOn)
+                  const Text('Turn ON the machine to configure processing.'),
+              ],
+            ),
+          ),
+          if (machine.physicalSystemOn && machine.esp32Connected) ...[
           _controlCard(
             context: context,
 
@@ -294,7 +359,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
           _controlCard(
             context: context,
 
-            title: 'MAX6675 Preheating Target',
+            title: 'Operating / Monitoring Target',
 
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -302,6 +367,8 @@ class _MachineControlPageState extends State<MachineControlPage> {
               children: [
                 TextField(
                   controller: targetController,
+                  readOnly: isAutomatic,
+                  onChanged: (_) => setState(() {}),
 
                   enabled: !machine.machineRunning && !machine.preparing && !isBusy,
 
@@ -317,7 +384,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
                     labelText: 'Temperature',
 
                     helperText: isAutomatic
-                        ? 'Readiness threshold; set C100FK02 separately.'
+                        ? 'Operating reference: 65 C. Minimum start: 55 C.'
                         : 'Manual monitoring target.',
 
                     helperMaxLines: 2,
@@ -327,7 +394,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
                 const SizedBox(height: 10),
 
                 Text(
-                  'The target determines preheating readiness. '
+                  'Start requires actual chamber temperature of at least 55 C. '
                   'The actual heater temperature is regulated '
                   'by the external C100FK02 controller.',
 
@@ -359,6 +426,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
                       Expanded(
                         child: TextField(
                           controller: heaterMinutesController,
+                  onChanged: (_) => setState(() {}),
 
                           enabled: !machine.machineRunning && !machine.preparing && !isBusy,
 
@@ -379,6 +447,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
                       Expanded(
                         child: TextField(
                           controller: heaterSecondsController,
+                  onChanged: (_) => setState(() {}),
 
                           enabled: !machine.machineRunning && !machine.preparing && !isBusy,
 
@@ -428,8 +497,8 @@ class _MachineControlPageState extends State<MachineControlPage> {
                   const SizedBox(height: 10),
 
                   Text(
-                    'The countdown starts only after stable weight, physical tare, '
-                    'fish loading and your Start Drying confirmation.',
+                    'Confirm tare and stable fish weight. Start is available at 55 C. '
+                    'The Master controls the actual countdown.',
 
                     style: TextStyle(
                       fontSize: 12,
@@ -461,6 +530,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
             ),
 
           //====================================================
+          ],
           // LIVE SENSOR MONITORING
           //====================================================
           _controlCard(
@@ -556,6 +626,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
           //====================================================
           // INITIAL FISH WEIGHT
           //====================================================
+          if (machine.physicalSystemOn && machine.esp32Connected)
           _controlCard(
             context: context,
 
@@ -567,6 +638,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
               children: [
                 if (isManual) TextField(
                   controller: weightController,
+                  onChanged: (_) => setState(() {}),
 
                   enabled: !machine.machineRunning && !machine.preparing && !isBusy,
 
@@ -883,17 +955,28 @@ class _MachineControlPageState extends State<MachineControlPage> {
           //====================================================
           // START PROCESS
           //====================================================
-          if (machine.preparing || (machine.physicalSystemOn && !machine.machineRunning))
-            _controlCard(context: context, title: 'Preparation', child: Text(machine.preparationMessage)),
+          if (machine.physicalSystemOn && machine.esp32Connected && !machine.machineRunning)
+            _controlCard(context: context, title: 'Start Readiness', child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Chamber: $temperatureDisplay / minimum 55 C'),
+                Text(machine.chamberReady ? 'Temperature ready' : 'Waiting for valid temperature and safe status'),
+                Text(machine.hasActualWeight && machine.currentWeight! >= 0.005
+                    ? 'Fish weight stable' : 'Waiting for stable fish weight'),
+                Text(_validStartInputs ? 'Inputs complete' : 'Complete required inputs'),
+                if (isAutomatic && !machine.chamberStartFirmwareSupported)
+                  const Text('Upload the revised 55 C Master firmware to enable automatic start.'),
+                if (machine.preparing) Text(machine.preparationMessage),
+              ],
+            )),
+          if (machine.physicalSystemOn && machine.esp32Connected)
           SizedBox(
             width: double.infinity,
 
             child: ElevatedButton.icon(
               onPressed:
-                  machine.machineRunning || !machine.esp32Connected || machine.heaterFault || isBusy ||
-                      machine.normalCoolingActive || machine.safetyCoolingActive ||
-                      (isAutomatic && !machine.preparationSupported) ||
-                      (machine.preparing && !machine.canStartPreparedDrying)
+                  isBusy || !machine.canStartFromChamber || !_validStartInputs ||
+                      (isAutomatic && !machine.chamberStartFirmwareSupported)
                   ? null : _startProcess,
 
               icon: _startingProcess
@@ -909,8 +992,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
                   : const Icon(Icons.play_arrow),
 
               label: Text(
-                _startingProcess ? 'PLEASE WAIT...' : isAutomatic
-                    ? (machine.preparing ? 'START DRYING' : 'START PREHEATING') : 'START MANUAL PROCESS',
+                _startingProcess ? 'PLEASE WAIT...' : 'START PROCESS',
               ),
 
               style: ElevatedButton.styleFrom(
@@ -932,8 +1014,6 @@ class _MachineControlPageState extends State<MachineControlPage> {
               icon: const Icon(Icons.stop),
               label: const Text('CANCEL PREPARATION / COOL DOWN'),
             ),
-          if (isAutomatic && !machine.preparationSupported)
-            const Text('Updated Master preheat firmware required. Automatic start is disabled.'),
           const SizedBox(height: 12),
 
           //====================================================
@@ -1709,35 +1789,14 @@ class _MachineControlPageState extends State<MachineControlPage> {
       return;
     }
 
-    if (machine.preparing) {
-      if (!machine.canStartPreparedDrying) return;
-      setState(() => _startingProcess = true);
-      try {
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Confirm fish loading'),
-            content: Text('Confirm tinapa is loaded, doors are closed, and measured weight is correct: $weightDisplay.'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-              TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Start drying')),
-            ],
-          ),
-        );
-        if (confirmed != true || !mounted) return;
-        await machine.startPreparedDrying();
-        if (!mounted) return;
-        _showMessage('Drying started. Initial fish weight: ${(machine.initialWeight * 1000).toStringAsFixed(2)} g');
-        widget.onProcessStarted?.call();
-      } catch (e) {
-        if (mounted) _showMessage('Drying start unconfirmed: $e');
-      } finally {
-        if (mounted) setState(() => _startingProcess = false);
-      }
+    if (!machine.canStartFromChamber || !_validStartInputs ||
+        (isAutomatic && !machine.chamberStartFirmwareSupported)) {
+      _showMessage('Wait for 55 C, stable fish weight and complete inputs.');
       return;
     }
 
     //==========================================================
+
     // VALIDATE TARGET TEMPERATURE
     //==========================================================
 
@@ -1790,36 +1849,14 @@ class _MachineControlPageState extends State<MachineControlPage> {
       }
     }
 
-    if (isAutomatic) {
-      setState(() => _startingProcess = true);
-      try {
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Confirm empty tray'),
-            content: const Text('Confirm the tray is empty and the C100FK02 setpoint is manually configured. Keep the machine supervised.'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-              TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Preheat')),
-            ],
-          ),
-        );
-        if (confirmed != true || !mounted) return;
-        await machine.prepareAutomatic(target: target, duration: totalHeaterSeconds);
-        if (mounted) _showMessage('Preparation started. Drying timer is not running.');
-      } catch (e) {
-        if (mounted) _showMessage('Preparation unconfirmed: $e');
-      } finally {
-        if (mounted) setState(() => _startingProcess = false);
-      }
-      return;
-    }
-
     //==========================================================
+
     // VALIDATE INITIAL FISH WEIGHT
     //==========================================================
 
-    final startingWeight = double.tryParse(weightController.text.trim());
+    final startingWeight = isAutomatic
+        ? machine.currentWeight
+        : double.tryParse(weightController.text.trim());
 
     if (startingWeight == null ||
         !startingWeight.isFinite ||
@@ -1844,6 +1881,18 @@ class _MachineControlPageState extends State<MachineControlPage> {
     final processMode = selectedMode;
 
     try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Confirm processing start'),
+          content: const Text('Confirm empty-tray tare was completed, fish is loaded, doors are closed, C100FK02 is configured, and machine is supervised.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Start')),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
       await machine.startProcess(
         target: target,
 
