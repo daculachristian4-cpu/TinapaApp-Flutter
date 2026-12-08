@@ -1326,8 +1326,13 @@ class MachineState extends ChangeNotifier {
       _applyStatus(status);
       if (!canStartPreparedDrying) throw Exception('Loaded weight is no longer ready.');
       final duration = status['preparationDurationSeconds'];
-      if (duration is! num || duration.toInt() < minimumDryingDuration ||
-          duration.toInt() > maximumDryingDuration) throw Exception('Invalid Master duration.');
+      if (duration is! num ||
+          !duration.isFinite ||
+          duration.toInt() != duration ||
+          duration.toInt() < minimumDryingDuration ||
+          duration.toInt() > maximumDryingDuration) {
+        throw Exception('Invalid Master duration.');
+      }
       await _esp32Service.sendCommand('automatic_process_start:${duration.toInt()}');
       status = await _esp32Service.getStatus();
       _applyStatus(status);
