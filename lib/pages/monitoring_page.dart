@@ -17,6 +17,8 @@ class MonitoringPage extends StatelessWidget {
       return 'Disconnected';
     }
 
+    if (!machine.physicalSystemOn) return 'Machine OFF';
+
     if (!machine.hasActualTemperature || machine.currentTemperature == null) {
       return 'No data';
     }
@@ -32,6 +34,8 @@ class MonitoringPage extends StatelessWidget {
     if (!machine.esp32Connected) {
       return 'Disconnected';
     }
+
+    if (!machine.physicalSystemOn) return 'Machine OFF';
 
     if (machine.weightUnstable) {
       return 'Unstable';
@@ -242,10 +246,18 @@ class MonitoringPage extends StatelessWidget {
                 //==============================================
                 _sectionTitle('Weight Monitoring'),
 
+                if (machine.physicalSystemOn && machine.esp32Connected &&
+                    machine.hasActualWeight && machine.currentWeight! < 0)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text('Negative weight: inspect the weighing platform and tare the empty tray when idle. This is a sensor reading, not a valid fish mass.',
+                      style: TextStyle(color: Colors.orange)),
+                  ),
+
                 const SizedBox(height: 12),
 
                 _chartCard(
-                  title: 'Fish Weight History',
+                  title: 'HX711 Weight History (signed readings)',
 
                   // Convert stored kilograms to grams
                   // for the monitoring graph.
@@ -589,8 +601,12 @@ class MonitoringPage extends StatelessWidget {
       statusColor = Colors.red;
 
       statusIcon = Icons.wifi_off;
-    } else if (machine.machineRunning) {
-      statusText = 'MACHINE RUNNING';
+    } else if (machine.normalCoolingActive || machine.safetyCoolingActive) {
+      statusText = 'MACHINE COOLING';
+      statusColor = Colors.orange;
+      statusIcon = Icons.ac_unit;
+    } else if (machine.physicalSystemOn) {
+      statusText = 'MACHINE ON';
 
       statusColor = Colors.green;
 
@@ -1292,7 +1308,7 @@ class MonitoringPage extends StatelessWidget {
 
     final lower = minValue - padding;
 
-    return lower < 0 ? 0.0 : lower;
+    return lower;
   }
 
   double _maximumChartValue(List<double> values) {
