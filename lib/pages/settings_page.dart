@@ -25,10 +25,6 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  String _vendorName = 'Loading...';
-
-  bool _loadingVendorName = true;
-
   bool _supabaseConnected = false;
 
   bool _checkingSupabase = false;
@@ -49,8 +45,6 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
 
-    _loadVendorProfile();
-
     _checkSupabaseConnection();
 
     _supabaseTimer = Timer.periodic(
@@ -68,67 +62,6 @@ class _SettingsPageState extends State<SettingsPage> {
     _supabaseTimer?.cancel();
 
     super.dispose();
-  }
-
-  //============================================================
-  // LOAD VENDOR PROFILE
-  //============================================================
-
-  Future<void> _loadVendorProfile() async {
-    try {
-      final user = _supabase.auth.currentUser;
-
-      if (user == null) {
-        if (!mounted) return;
-
-        setState(() {
-          _vendorName = 'No vendor';
-          _loadingVendorName = false;
-        });
-
-        return;
-      }
-
-      final response = await _supabase
-          .from('vendor_profiles')
-          .select('vendor_name')
-          .eq('user_id', user.id)
-          .maybeSingle();
-
-      final metadataName = user.userMetadata?['vendor_name']?.toString();
-
-      final profileName = response?['vendor_name']?.toString().trim();
-
-      if (!mounted) return;
-
-      setState(() {
-        if (profileName != null && profileName.isNotEmpty) {
-          _vendorName = profileName;
-        } else if (metadataName != null && metadataName.trim().isNotEmpty) {
-          _vendorName = metadataName.trim();
-        } else {
-          _vendorName = 'Vendor';
-        }
-
-        _loadingVendorName = false;
-      });
-    } catch (e) {
-      debugPrint('VENDOR PROFILE ERROR: $e');
-
-      final user = _supabase.auth.currentUser;
-
-      final metadataName = user?.userMetadata?['vendor_name']?.toString();
-
-      if (!mounted) return;
-
-      setState(() {
-        _vendorName = metadataName?.trim().isNotEmpty == true
-            ? metadataName!.trim()
-            : 'Vendor';
-
-        _loadingVendorName = false;
-      });
-    }
   }
 
   //============================================================
@@ -182,7 +115,7 @@ class _SettingsPageState extends State<SettingsPage> {
   //============================================================
 
   Future<void> _logout(BuildContext context) async {
-    if (machine.machineRunning || !machine.esp32Connected) {
+    if (machine.poweredOrBusy || !machine.esp32Connected) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -234,7 +167,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
     // Recheck the machine state before signing out.
 
-    if (machine.machineRunning || !machine.esp32Connected) {
+    if (machine.poweredOrBusy || !machine.esp32Connected) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -531,18 +464,18 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: Column(
                   children: [
                     _settingRow(
-                      'Vendor Name',
+                      'Account',
 
-                      _loadingVendorName ? 'Loading...' : _vendorName,
+                      'Administrator',
                     ),
 
                     _settingRow('Email', userEmail),
 
-                    _settingRow('Operator', 'Machine Operator'),
+                    _settingRow('Operator', 'Administrator'),
 
-                    _settingRow('Role', 'Operator'),
+                    _settingRow('Role', 'Administrator'),
 
-                    _settingRow('Access', 'Standard'),
+                    _settingRow('Access', 'Full Machine Access'),
                   ],
                 ),
               ),
@@ -567,7 +500,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     // TEMPERATURE INFORMATION
                     //============================================
                     _settingRow(
-                      'Target Temperature',
+                      'MAX6675 Readiness Target',
 
                       '${machine.targetTemperature.toStringAsFixed(0)}°C',
                     ),
@@ -576,9 +509,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
                     if (machine.isAutomaticMode)
                       _settingRow(
-                        'Automatic Drying Target',
+                        'MAX6675 Readiness Target',
 
-                        '${MachineState.automaticTargetTemperature.toStringAsFixed(0)}°C',
+                        '${machine.targetTemperature.toStringAsFixed(0)}°C',
                       ),
 
                     _settingRow(
@@ -1688,9 +1621,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
                   children: [
                     _settingRow(
-                      'Vendor Name',
+                      'Account',
 
-                      _loadingVendorName ? 'Loading...' : _vendorName,
+                      'Administrator',
                     ),
 
                     _settingRow('Logged-in Account', userEmail),
@@ -1698,7 +1631,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     const SizedBox(height: 4),
 
                     _description(
-                      machine.machineRunning
+                      machine.poweredOrBusy
                           ? 'Logout is disabled while the '
                                 'machine is running or cooling down.'
                           : !machine.esp32Connected
@@ -1716,7 +1649,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
                       child: ElevatedButton.icon(
                         onPressed:
-                            machine.machineRunning || !machine.esp32Connected
+                            machine.poweredOrBusy || !machine.esp32Connected
                             ? null
                             : () => _logout(context),
 

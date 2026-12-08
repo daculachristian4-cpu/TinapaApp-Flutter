@@ -51,3 +51,6 @@ app.*.map.json
 .env
 .env.*
 !.env.example
+
+# npm dependencies (restore with npm ci if needed)
+node_modules/

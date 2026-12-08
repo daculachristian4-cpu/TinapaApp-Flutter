@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 
 import 'services/machine_state.dart';
+import 'services/admin_access.dart';
 import 'pages/history_page.dart';
 import 'services/notification_service.dart';
 import 'pages/settings_page.dart';
@@ -556,7 +557,7 @@ class _DashboardPageState extends State<DashboardPage> {
   // ==========================================================
 
   void _resetSettings() {
-    if (machine.machineRunning) {
+    if (machine.poweredOrBusy) {
       return;
     }
 
@@ -607,8 +608,8 @@ class _DashboardPageState extends State<DashboardPage> {
           title: const Text('Are you sure you want to exit?'),
 
           content: Text(
-            machine.machineRunning
-                ? 'The machine is still running. '
+            machine.poweredOrBusy || !machine.esp32Connected
+                ? 'The machine is still running or its state is unknown. '
                       'Stop the process safely before '
                       'closing the application.'
                 : 'Do you really want to close the '
@@ -625,7 +626,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
 
             ElevatedButton(
-              onPressed: machine.machineRunning
+              onPressed: machine.poweredOrBusy || !machine.esp32Connected
                   ? null
                   : () {
                       Navigator.pop(dialogContext, true);
@@ -648,7 +649,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
     if (!mounted) return;
 
-    if (shouldExit == true && !machine.machineRunning) {
+    if (shouldExit == true && !machine.poweredOrBusy && machine.esp32Connected) {
       SystemNavigator.pop();
     }
   }
@@ -1241,7 +1242,7 @@ class _DashboardPageState extends State<DashboardPage> {
               // ==============================================
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: machine.machineRunning
+                  onPressed: machine.machineRunning || machine.preparing
                       ? () {
                           setState(() {
                             selectedPage = 1;
@@ -2011,7 +2012,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ? 'The drying target has been reached. '
                   'The drying countdown is in progress.'
             : 'Heating the chamber to '
-                  '${MachineState.automaticTargetTemperature.toStringAsFixed(0)}°C. '
+                  '${machine.targetTemperature.toStringAsFixed(0)}°C. '
                   'Waiting for the drying target.';
 
         statusIcon = Icons.local_fire_department;

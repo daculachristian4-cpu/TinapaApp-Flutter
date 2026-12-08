@@ -61,6 +61,11 @@ class HistoryPage extends StatelessWidget {
             style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
           ),
 
+          if (machine.historyBackupWarning != null || machine.history.any((record) => record.processId < 0))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(machine.historyBackupWarning ?? 'Local unsynced summaries are recovery copies. Export them before uninstalling. Sensor graphs may be incomplete.', style: TextStyle(color: theme.colorScheme.error)),
+            ),
           const SizedBox(height: 20),
 
           //====================================================
@@ -371,7 +376,7 @@ class HistoryPage extends StatelessWidget {
 
           record.mode,
 
-          record.status,
+          record.processId < 0 ? '${record.status} (UNSYNCED)' : record.status,
         ];
 
         //======================================================
@@ -735,7 +740,7 @@ class HistoryPage extends StatelessWidget {
                     Text(
                       record.processId > 0
                           ? 'Process #${record.processId}'
-                          : 'Local Process',
+                          : 'Local recovery — not synced',
 
                       style: TextStyle(
                         fontSize: 11,
@@ -884,7 +889,7 @@ class HistoryPage extends StatelessWidget {
                     foregroundColor: Colors.white,
                   ),
 
-                  onPressed: record.isRunning
+                  onPressed: record.isRunning || record.processId <= 0
                       ? null
                       : () => _deleteProcess(context, record),
 

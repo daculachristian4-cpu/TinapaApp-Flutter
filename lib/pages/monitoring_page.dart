@@ -1559,7 +1559,7 @@ class MonitoringPage extends StatelessWidget {
           _infoRow('Chamber Temperature', temperatureDisplay),
 
           _infoRow(
-            'Target Temperature',
+            'MAX6675 Readiness Target',
 
             '${machine.targetTemperature.toStringAsFixed(1)} °C',
           ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/admin_access.dart';
 
 class LoginPage extends StatefulWidget {
   final bool isDarkMode;
@@ -70,6 +71,12 @@ class _LoginPageState extends State<LoginPage> {
         return;
       }
 
+      if (!isAuthorizedAdmin(response.user)) {
+        await _supabase.auth.signOut();
+        if (mounted) _showMessage('Administrator access is required. Contact the system administrator.');
+        return;
+      }
+
       _showMessage('Login successful!');
 
       // The main app should listen to Supabase auth state changes
@@ -109,13 +116,6 @@ class _LoginPageState extends State<LoginPage> {
       ..showSnackBar(
         SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
       );
-  }
-
-  void _openCreateAccount() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const CreateAccountPage()),
-    );
   }
 
   @override
@@ -234,24 +234,7 @@ class _LoginPageState extends State<LoginPage> {
 
                       const SizedBox(height: 20),
 
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            "Don't have an account? ",
-                            style: TextStyle(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: _isLoading ? null : _openCreateAccount,
-                            child: const Text(
-                              'CREATE ACCOUNT',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ],
-                      ),
+                      const Text('Administrator accounts are provisioned by the system administrator.', textAlign: TextAlign.center),
                     ],
                   ),
                 ),
