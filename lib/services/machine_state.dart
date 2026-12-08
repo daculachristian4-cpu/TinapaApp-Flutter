@@ -60,8 +60,66 @@ class MachineState extends ChangeNotifier {
   bool get canStartPreparedDrying => preparationSupported && esp32Connected &&
       physicalSystemOn && preparationStage == 'READY' &&
       hasActualWeight && currentWeight! >= 0.005 && hasActualTemperature &&
+      currentTemperature! >= minimumStartTemperature &&
       !heaterFault && !heaterOn && !c100ControllerPower &&
       !normalCoolingActive && !safetyCoolingActive && fanOn && exhaustRunning;
+  static const double minimumStartTemperature = 55.0;
+  bool chamberStartFirmwareSupported = false;
+
+  bool get chamberReady => esp32Connected && physicalSystemOn &&
+      hasActualTemperature && _lastTemperatureReceivedAt != null &&
+      DateTime.now().difference(_lastTemperatureReceivedAt!) < temperatureTimeout &&
+      currentTemperature! >= minimumStartTemperature &&
+      currentTemperature! < heaterFaultTemperature &&
+      !heaterFault && !normalCoolingActive && !safetyCoolingActive;
+
+  bool get canStartFromChamber => chamberReady && !preparing &&
+      !machineRunning && !_esp32AutomaticProcessActive &&
+      hasActualWeight && currentWeight! >= 0.005 && currentWeight! <= 100;
+
+  Future<void> setMachinePower(bool turnOn) async {
+    if (_disposed || !esp32Connected || _startingProcess ||
+        _relayCommandInProgress || _shutdownCommandInProgress ||
+        _finishingProcess) {
+      throw Exception('Machine control unavailable.');
+    }
+    if (turnOn) {
+      if (heaterFault || normalCoolingActive || safetyCoolingActive ||
+          machineRunning || preparing) {
+        throw Exception('Machine is busy or safety locked.');
+      }
+      await _sendRelayCommand('system_on');
+      if (!physicalSystemOn) throw Exception('Machine ON not confirmed.');
+      return;
+    }
+    if (safetyCoolingActive || heaterFault) {
+      throw Exception('Safety cooling / fault. Check the physical machine.');
+    }
+    if (machineRunning) {
+      await stopProcess();
+      return;
+    }
+    if (preparing) {
+      await cancelPreparation();
+      return;
+    }
+    if (!physicalSystemOn || normalCoolingActive) return;
+    if (heaterOn || c100ControllerPower || !hasActualTemperature ||
+        currentTemperature! > coolingTargetTemperature) {
+      await _sendRelayCommand('start_final_cooling');
+      if (physicalSystemOn &&
+          (!normalCoolingActive || heaterOn || c100ControllerPower ||
+              !fanOn || !exhaustRunning)) {
+        throw Exception('Cooling / heater cutoff not confirmed.');
+      }
+    } else {
+      await _sendRelayCommand('system_off');
+      if (physicalSystemOn && !normalCoolingActive) {
+        throw Exception('Machine OFF not confirmed.');
+      }
+    }
+  }
+
   String get preparationMessage {
     if (!esp32Connected) return 'Connection lost. Check the physical machine.';
     if (heaterFault || safetyCoolingActive) return 'Safety cooling / fault. Check the machine.';
@@ -272,7 +330,7 @@ class MachineState extends ChangeNotifier {
       machineRunning && (_heaterFaultProcess || safetyCoolingActive);
 
   bool get relayControlsEnabled =>
-      machineRunning &&
+      physicalSystemOn &&
       esp32Connected &&
       !_relayCommandInProgress &&
       !_startingProcess &&
@@ -1172,6 +1230,7 @@ class MachineState extends ChangeNotifier {
     esp32Connected = true;
     physicalSystemOn = status['systemRunning'] == true;
     preparationSupported = status['preparationStage'] is String;
+    chamberStartFirmwareSupported = status['minimumStartTemperature'] == minimumStartTemperature;
     final previousPreparation = preparationStage;
     preparationStage = physicalSystemOn
         ? status['preparationStage']?.toString() ?? 'NONE' : 'NONE';
@@ -1382,8 +1441,8 @@ class MachineState extends ChangeNotifier {
       throw Exception('ESP32 is not connected.');
     }
 
-    if (mode == 'Automatic' || preparing) {
-      throw Exception('Use preheat, tare and loaded-weight confirmation first.');
+    if (!canStartFromChamber || (mode == 'Automatic' && !chamberStartFirmwareSupported)) {
+      throw Exception('Wait for 55 C, stable weight and compatible Master firmware.');
     }
 
     if (mode != 'Automatic' && mode != 'Manual') {
@@ -1437,15 +1496,10 @@ class MachineState extends ChangeNotifier {
 
       _applyStatus(preStartStatus);
 
-      if (preStartStatus['systemRunning'] == true) {
-        throw Exception('The physical machine is already ON.');
+      if (!canStartFromChamber ||
+          (mode == 'Automatic' && !chamberStartFirmwareSupported)) {
+        throw Exception('Fresh Master status does not confirm safe start at 55 C.');
       }
-
-      if (heaterFault) {
-        throw Exception('Heater fault remains active.');
-      }
-
-      _resetLiveSensors();
 
       machineMode = mode;
 
@@ -1453,7 +1507,7 @@ class MachineState extends ChangeNotifier {
           ? automaticTargetTemperature
           : target;
 
-      initialWeight = startingWeight;
+      initialWeight = mode == 'Automatic' ? currentWeight! : startingWeight;
 
       heaterIntervalDuration = heaterInterval;
 
@@ -1463,10 +1517,7 @@ class MachineState extends ChangeNotifier {
 
       _resetHeaterTimer();
 
-      await _esp32Service.systemON();
-
-      await _waitForValidTemperature();
-
+      // System power was already confirmed by the Master.
       Map<String, dynamic> confirmedStatus;
 
       //========================================================
@@ -1496,6 +1547,14 @@ class MachineState extends ChangeNotifier {
             confirmedStatus['exhaustRunning'] != true) {
           throw Exception('ESP32 did not confirm automatic startup.');
         }
+
+        final measured = confirmedStatus['confirmedInitialWeightGrams'];
+        if (confirmedStatus['dryingTimerStarted'] != true ||
+            measured is! num || !measured.isFinite ||
+            measured < 5 || measured > 100000) {
+          throw Exception('Master did not confirm the drying countdown and initial weight.');
+        }
+        initialWeight = measured.toDouble() / 1000.0;
 
         if (!hasActualHeaterTimer || heaterIntervalDuration != heaterInterval) {
           throw Exception(
@@ -2444,7 +2503,7 @@ class MachineState extends ChangeNotifier {
       throw Exception('Heater fault is latched.');
     }
 
-    if (_esp32AutomaticProcessActive || isAutomaticMode) {
+    if (_esp32AutomaticProcessActive || (machineRunning && isAutomaticMode) || preparing) {
       throw Exception(
         'Heater is automatically controlled '
         'in Automatic Mode.',
