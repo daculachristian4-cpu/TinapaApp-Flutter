@@ -1073,9 +1073,11 @@ class _DashboardPageState extends State<DashboardPage> {
 
                   value: !machine.esp32Connected
                       ? 'Unknown'
-                      : machine.machineRunning
-                      ? 'RUNNING'
-                      : 'STOPPED',
+                      : machine.safetyCoolingActive || machine.normalCoolingActive
+                      ? 'COOLING'
+                      : machine.physicalSystemOn
+                      ? 'ON'
+                      : 'OFF',
                 ),
               ),
 
@@ -1152,7 +1154,8 @@ class _DashboardPageState extends State<DashboardPage> {
 
                   title: 'Mode',
 
-                  value: machine.machineMode,
+                  value: !machine.esp32Connected ? 'Unknown' :
+                      machine.machineRunning ? machine.machineMode : 'Manual',
                 ),
               ),
 
@@ -1198,76 +1201,16 @@ class _DashboardPageState extends State<DashboardPage> {
 
           const SizedBox(height: 12),
 
-          Row(
-            children: [
-              // ==============================================
-              // START BUTTON
-              // ==============================================
-
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed:
-                      machine.machineRunning ||
-                          !machine.esp32Connected ||
-                          machine.heaterFault
-                      ? null
-                      : () {
-                          setState(() {
-                            selectedPage = 1;
-                          });
-                        },
-
-                  icon: const Icon(Icons.play_arrow),
-
-                  label: const Text('START'),
-
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green,
-
-                    foregroundColor: Colors.white,
-
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () => setState(() => selectedPage = 1),
+              icon: const Icon(Icons.tune),
+              label: const Text('MACHINE CONTROL'),
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
               ),
-
-              const SizedBox(width: 12),
-
-              // ==============================================
-              // STOP BUTTON
-              // ==============================================
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: machine.machineRunning || machine.preparing
-                      ? () {
-                          setState(() {
-                            selectedPage = 1;
-                          });
-                        }
-                      : null,
-
-                  icon: const Icon(Icons.stop),
-
-                  label: const Text('STOP'),
-
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red,
-
-                    foregroundColor: Colors.white,
-
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
 
           const SizedBox(height: 20),
