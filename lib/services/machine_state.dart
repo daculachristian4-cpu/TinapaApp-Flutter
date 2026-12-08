@@ -44,7 +44,7 @@ class MachineState extends ChangeNotifier {
 
   bool dryingTargetReached = false;
 
-  String machineMode = 'Automatic';
+  String machineMode = 'Manual';
 
   String processStage = 'IDLE';
 
@@ -90,6 +90,8 @@ class MachineState extends ChangeNotifier {
       }
       await _sendRelayCommand('system_on');
       if (!physicalSystemOn) throw Exception('Machine ON not confirmed.');
+      if (!_esp32AutomaticProcessActive) machineMode = 'Manual';
+      notifyListeners();
       return;
     }
     if (safetyCoolingActive || heaterFault) {
@@ -3148,7 +3150,7 @@ class MachineState extends ChangeNotifier {
 
     dryingTargetReached = false;
 
-    machineMode = 'Automatic';
+    machineMode = 'Manual';
 
     processStage = 'IDLE';
 
