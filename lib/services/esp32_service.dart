@@ -10,7 +10,7 @@ class Esp32Service {
   // ESP32 CONFIGURATION
   //====================================================
 
-  static const String baseUrl = 'http://192.168.18.29';
+  static const String baseUrl = 'http://172.20.10.3';
 
   static const Duration requestTimeout = Duration(seconds: 5);
 
