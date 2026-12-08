@@ -567,7 +567,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     // TEMPERATURE INFORMATION
                     //============================================
                     _settingRow(
-                      'Target Temperature',
+                      'MAX6675 Readiness Target',
 
                       '${machine.targetTemperature.toStringAsFixed(0)}°C',
                     ),

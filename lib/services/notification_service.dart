@@ -279,6 +279,18 @@ class NotificationService {
   // PROCESS COMPLETED
   //============================================================
 
+  Future<void> showPreparationPrompt({required String title, required String body}) async {
+    await _ensureInitialized();
+    await _notifications.show(
+      id: 1004,
+      title: title,
+      body: body,
+      notificationDetails: _buildNotification(
+        title: title, body: body, summary: 'TINAPA | PREPARATION',
+      ),
+    );
+  }
+
   Future<void> showProcessDone({
     required DateTime endTime,
     required int durationSeconds,

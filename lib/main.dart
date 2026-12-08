@@ -2003,7 +2003,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ? 'The drying target has been reached. '
                   'The drying countdown is in progress.'
             : 'Heating the chamber to '
-                  '${MachineState.automaticTargetTemperature.toStringAsFixed(0)}°C. '
+                  '${machine.targetTemperature.toStringAsFixed(0)}°C. '
                   'Waiting for the drying target.';
 
         statusIcon = Icons.local_fire_department;

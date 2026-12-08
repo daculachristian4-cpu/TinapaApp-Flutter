@@ -304,6 +304,16 @@ class Esp32Service {
   // SYSTEM ON
   //====================================================
 
+  Future<Map<String, dynamic>> prepareDrying(double target, int seconds) {
+    if (!target.isFinite || target < 30 || target >= heaterFaultTemperature ||
+        seconds < minimumDryingDuration || seconds > maximumDryingDuration) {
+      throw ArgumentError('Invalid MAX6675 readiness target or drying duration.');
+    }
+    return sendCommand('prepare_drying:$target:$seconds');
+  }
+
+  Future<Map<String, dynamic>> cancelPreparation() => sendCommand('cancel_preparation');
+
   Future<Map<String, dynamic>> systemON() {
     return sendCommand('system_on');
   }
@@ -1288,7 +1298,7 @@ class Esp32Service {
 
     final weight = _doubleValue(status, 'weightGrams');
 
-    return weight != null && weight >= 0;
+    return weight != null && weight.isFinite;
   }
 
   //====================================================
