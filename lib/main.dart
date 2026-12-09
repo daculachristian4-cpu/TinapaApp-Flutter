@@ -227,15 +227,11 @@ class _TinapaAppState extends State<TinapaApp> {
   }
 }
 
-
 class _AuthGate extends StatelessWidget {
   final bool isDarkMode;
   final ValueChanged<bool> onThemeChanged;
 
-  const _AuthGate({
-    required this.isDarkMode,
-    required this.onThemeChanged,
-  });
+  const _AuthGate({required this.isDarkMode, required this.onThemeChanged});
 
   @override
   Widget build(BuildContext context) {
@@ -268,7 +264,6 @@ class _AuthGate extends StatelessWidget {
     );
   }
 }
-
 
 // ============================================================
 // DASHBOARD PAGE
@@ -308,7 +303,6 @@ class _DashboardPageState extends State<DashboardPage> {
 
   ConnectivityResult _connectionType = ConnectivityResult.none;
 
-  
   // ==========================================================
   // INITIALIZATION
   // ==========================================================
@@ -330,7 +324,6 @@ class _DashboardPageState extends State<DashboardPage> {
   // LOAD VENDOR PROFILE AND CHECK DATABASE CONNECTION
   // ==========================================================
 
- 
   // ==========================================================
   // CHECK SUPABASE DATABASE CONNECTION
   // ==========================================================
@@ -649,7 +642,9 @@ class _DashboardPageState extends State<DashboardPage> {
 
     if (!mounted) return;
 
-    if (shouldExit == true && !machine.poweredOrBusy && machine.esp32Connected) {
+    if (shouldExit == true &&
+        !machine.poweredOrBusy &&
+        machine.esp32Connected) {
       SystemNavigator.pop();
     }
   }
@@ -1041,6 +1036,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   title: 'Fan',
 
                   value: _relayStatus(machine.fanOn),
+                  timer: 'Observed: ${machine.formattedFanRunTime}',
                 ),
               ),
 
@@ -1053,6 +1049,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   title: 'Exhaust',
 
                   value: _relayStatus(machine.exhaustRunning),
+                  timer: 'Observed: ${machine.formattedExhaustRunTime}',
                 ),
               ),
             ],
@@ -1073,7 +1070,8 @@ class _DashboardPageState extends State<DashboardPage> {
 
                   value: !machine.esp32Connected
                       ? 'Unknown'
-                      : machine.safetyCoolingActive || machine.normalCoolingActive
+                      : machine.safetyCoolingActive ||
+                            machine.normalCoolingActive
                       ? 'COOLING'
                       : machine.physicalSystemOn
                       ? 'ON'
@@ -1089,9 +1087,12 @@ class _DashboardPageState extends State<DashboardPage> {
 
                   title: 'Heater',
 
-                  value: machine.heaterFault
+                  value: !machine.esp32Connected
+                      ? 'Unknown'
+                      : machine.heaterFault
                       ? 'FAULT'
                       : _relayStatus(machine.heaterOn),
+                  timer: 'Timer: ${machine.formattedHeaterTimer}',
                 ),
               ),
             ],
@@ -1154,8 +1155,11 @@ class _DashboardPageState extends State<DashboardPage> {
 
                   title: 'Mode',
 
-                  value: !machine.esp32Connected ? 'Unknown' :
-                      machine.machineRunning ? machine.machineMode : 'Manual',
+                  value: !machine.esp32Connected
+                      ? 'Unknown'
+                      : machine.machineRunning
+                      ? machine.machineMode
+                      : 'Manual',
                 ),
               ),
 
@@ -1599,7 +1603,6 @@ class _DashboardPageState extends State<DashboardPage> {
   // USER INFORMATION
   // ==========================================================
 
-  
   // ==========================================================
   // ADMINISTRATOR INFORMATION
   // ==========================================================
@@ -1633,10 +1636,7 @@ class _DashboardPageState extends State<DashboardPage> {
           const Text(
             'Administrator Information',
 
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
           ),
 
           const SizedBox(height: 14),
@@ -1682,7 +1682,6 @@ class _DashboardPageState extends State<DashboardPage> {
       ),
     );
   }
-
 
   // ==========================================================
   // DASHBOARD INFORMATION ROW
@@ -1745,10 +1744,9 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Widget _statusCard({
     required IconData icon,
-
     required String title,
-
     required String value,
+    String? timer,
   }) {
     Color valueColor = Theme.of(context).colorScheme.onSurface;
 
@@ -1842,6 +1840,13 @@ class _DashboardPageState extends State<DashboardPage> {
               color: valueColor,
             ),
           ),
+          if (timer != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              timer,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ],
         ],
       ),
     );

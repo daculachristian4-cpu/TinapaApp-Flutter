@@ -1,3 +1,5 @@
+import 'machine_operation_recorder.dart';
+
 import 'dart:async';
 import 'dart:math';
 
@@ -22,7 +24,7 @@ class MachineState extends ChangeNotifier {
 
   static const double heaterFaultTemperature = 110.0;
 
-  static const int defaultDryingDuration = 300;
+  static const int defaultDryingDuration = 900;
 
   static const int minimumDryingDuration = 1;
 
@@ -53,39 +55,72 @@ class MachineState extends ChangeNotifier {
   bool physicalSystemOn = false;
   bool preparationSupported = false;
   bool get preparing => preparationStage != 'NONE';
-  bool get poweredOrBusy => machineRunning || physicalSystemOn || preparing ||
-      _startingProcess || _finishingProcess || normalCoolingActive || safetyCoolingActive;
+  bool get poweredOrBusy =>
+      machineRunning ||
+      physicalSystemOn ||
+      preparing ||
+      _startingProcess ||
+      _finishingProcess ||
+      normalCoolingActive ||
+      safetyCoolingActive;
   final LocalProcessBackup _localProcessBackup = LocalProcessBackup();
   String? historyBackupWarning;
-  bool get canStartPreparedDrying => preparationSupported && esp32Connected &&
-      physicalSystemOn && preparationStage == 'READY' &&
-      hasActualWeight && currentWeight! >= 0.005 && hasActualTemperature &&
+  bool get canStartPreparedDrying =>
+      preparationSupported &&
+      esp32Connected &&
+      physicalSystemOn &&
+      preparationStage == 'READY' &&
+      hasActualWeight &&
+      currentWeight! >= 0.005 &&
+      hasActualTemperature &&
       currentTemperature! >= minimumStartTemperature &&
-      !heaterFault && !heaterOn && !c100ControllerPower &&
-      !normalCoolingActive && !safetyCoolingActive && fanOn && exhaustRunning;
+      !heaterFault &&
+      !heaterOn &&
+      !c100ControllerPower &&
+      !normalCoolingActive &&
+      !safetyCoolingActive &&
+      fanOn &&
+      exhaustRunning;
   static const double minimumStartTemperature = 55.0;
   bool chamberStartFirmwareSupported = false;
 
-  bool get chamberReady => esp32Connected && physicalSystemOn &&
-      hasActualTemperature && _lastTemperatureReceivedAt != null &&
-      DateTime.now().difference(_lastTemperatureReceivedAt!) < temperatureTimeout &&
+  bool get chamberReady =>
+      esp32Connected &&
+      physicalSystemOn &&
+      hasActualTemperature &&
+      _lastTemperatureReceivedAt != null &&
+      DateTime.now().difference(_lastTemperatureReceivedAt!) <
+          temperatureTimeout &&
       currentTemperature! >= minimumStartTemperature &&
       currentTemperature! < heaterFaultTemperature &&
-      !heaterFault && !normalCoolingActive && !safetyCoolingActive;
+      !heaterFault &&
+      !normalCoolingActive &&
+      !safetyCoolingActive;
 
-  bool get canStartFromChamber => chamberReady && !preparing &&
-      !machineRunning && !_esp32AutomaticProcessActive &&
-      hasActualWeight && currentWeight! >= 0.005 && currentWeight! <= 100;
+  bool get canStartFromChamber =>
+      chamberReady &&
+      !preparing &&
+      !machineRunning &&
+      !_esp32AutomaticProcessActive &&
+      hasActualWeight &&
+      currentWeight! >= 0.005 &&
+      currentWeight! <= 100;
 
   Future<void> setMachinePower(bool turnOn) async {
-    if (_disposed || !esp32Connected || _startingProcess ||
-        _relayCommandInProgress || _shutdownCommandInProgress ||
+    if (_disposed ||
+        !esp32Connected ||
+        _startingProcess ||
+        _relayCommandInProgress ||
+        _shutdownCommandInProgress ||
         _finishingProcess) {
       throw Exception('Machine control unavailable.');
     }
     if (turnOn) {
-      if (heaterFault || normalCoolingActive || safetyCoolingActive ||
-          machineRunning || preparing) {
+      if (heaterFault ||
+          normalCoolingActive ||
+          safetyCoolingActive ||
+          machineRunning ||
+          preparing) {
         throw Exception('Machine is busy or safety locked.');
       }
       await _sendRelayCommand('system_on');
@@ -106,12 +141,17 @@ class MachineState extends ChangeNotifier {
       return;
     }
     if (!physicalSystemOn || normalCoolingActive) return;
-    if (heaterOn || c100ControllerPower || !hasActualTemperature ||
+    if (heaterOn ||
+        c100ControllerPower ||
+        !hasActualTemperature ||
         currentTemperature! > coolingTargetTemperature) {
       await _sendRelayCommand('start_final_cooling');
       if (physicalSystemOn &&
-          (!normalCoolingActive || heaterOn || c100ControllerPower ||
-              !fanOn || !exhaustRunning)) {
+          (!normalCoolingActive ||
+              heaterOn ||
+              c100ControllerPower ||
+              !fanOn ||
+              !exhaustRunning)) {
         throw Exception('Cooling / heater cutoff not confirmed.');
       }
     } else {
@@ -124,16 +164,26 @@ class MachineState extends ChangeNotifier {
 
   String get preparationMessage {
     if (!esp32Connected) return 'Connection lost. Check the physical machine.';
-    if (heaterFault || safetyCoolingActive) return 'Safety cooling / fault. Check the machine.';
+    if (heaterFault || safetyCoolingActive)
+      return 'Safety cooling / fault. Check the machine.';
     if (normalCoolingActive) return 'Cooling after preparation cancellation.';
     switch (preparationStage) {
-      case 'PREHEATING': return 'Preheating to the MAX6675 target. Keep the tray empty.';
-      case 'STABILIZING': return 'Target reached. Heater off. Waiting for thermal and weight stability.';
-      case 'TARE_REQUIRED': return 'Keep the tray empty and press the physical TARE button.';
-      case 'TARING': return 'Taring. Keep the tray empty and still.';
-      case 'LOAD_FISH': return 'Tare complete. Insert tinapa, close doors and wait for stable weight.';
-      case 'READY': return 'Loaded weight stable. Confirm Start Drying.';
-      default: return physicalSystemOn ? 'Standby. No drying record is running.' : 'System off.';
+      case 'PREHEATING':
+        return 'Preheating to the MAX6675 target. Keep the tray empty.';
+      case 'STABILIZING':
+        return 'Target reached. Heater off. Waiting for thermal and weight stability.';
+      case 'TARE_REQUIRED':
+        return 'Keep the tray empty and press the physical TARE button.';
+      case 'TARING':
+        return 'Taring. Keep the tray empty and still.';
+      case 'LOAD_FISH':
+        return 'Tare complete. Insert tinapa, close doors and wait for stable weight.';
+      case 'READY':
+        return 'Loaded weight stable. Confirm Start Drying.';
+      default:
+        return physicalSystemOn
+            ? 'Standby. No drying record is running.'
+            : 'System off.';
     }
   }
 
@@ -170,7 +220,8 @@ class MachineState extends ChangeNotifier {
   //============================================================
 
   String get stageDescription {
-    if (!machineRunning && (physicalSystemOn || preparing)) return preparationMessage;
+    if (!machineRunning && (physicalSystemOn || preparing))
+      return preparationMessage;
     if (machineRunning && !esp32Connected) {
       return 'Connection Lost';
     }
@@ -184,7 +235,7 @@ class MachineState extends ChangeNotifier {
         return 'Drying Countdown';
 
       case 'COOLING':
-        return 'Final Cooling to 35°C';
+        return 'Final Cooling to 35ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â°C';
 
       case 'FAULT_COOLING':
         return 'Safety Cooling - Heater Fault';
@@ -293,6 +344,57 @@ class MachineState extends ChangeNotifier {
   bool machineRunning = false;
 
   bool exhaustRunning = false;
+
+  // Display-only elapsed time since first observed ON. Not hardware feedback.
+  final Stopwatch _relayObservationClock = Stopwatch()..start();
+  int? _lastRelayObservationMs;
+  int? _fanObservedSinceMs;
+  int? _exhaustObservedSinceMs;
+
+  void _clearRelayObservation() {
+    _lastRelayObservationMs = null;
+    _fanObservedSinceMs = null;
+    _exhaustObservedSinceMs = null;
+  }
+
+  void _observeRelayRunTimes(Map<String, dynamic> status) {
+    final now = _relayObservationClock.elapsedMilliseconds;
+    final previous = _lastRelayObservationMs;
+    if (previous == null || now - previous >= timerTimeout.inMilliseconds) {
+      _clearRelayObservation();
+    }
+    _lastRelayObservationMs = now;
+    final powered = status['systemRunning'] == true;
+    if (powered && status['fanRunning'] == true) {
+      _fanObservedSinceMs ??= now;
+    } else {
+      _fanObservedSinceMs = null;
+    }
+    if (powered && status['exhaustRunning'] == true) {
+      _exhaustObservedSinceMs ??= now;
+    } else {
+      _exhaustObservedSinceMs = null;
+    }
+  }
+
+  String _formatObservedRelayTime(int? started, bool running) {
+    final last = _lastRelayObservationMs;
+    if (!esp32Connected ||
+        last == null ||
+        _relayObservationClock.elapsedMilliseconds - last >=
+            timerTimeout.inMilliseconds) {
+      return '--:--';
+    }
+    if (!running) return '00:00';
+    if (started == null) return '--:--';
+    return _formatSeconds((last - started) ~/ 1000);
+  }
+
+  String get formattedFanRunTime =>
+      _formatObservedRelayTime(_fanObservedSinceMs, fanOn);
+
+  String get formattedExhaustRunTime =>
+      _formatObservedRelayTime(_exhaustObservedSinceMs, exhaustRunning);
 
   bool exhaustIN1Active = false;
 
@@ -508,35 +610,26 @@ class MachineState extends ChangeNotifier {
   //============================================================
 
   String get formattedHeaterTimer {
-    if (!machineRunning) {
-      return 'STANDBY';
-    }
-
-    if (!hasActualHeaterTimer) {
-      return '--:--';
-    }
-
+    if (!esp32Connected) return '--:--';
+    if (!physicalSystemOn) return 'STANDBY';
+    if (heaterFault || safetyCoolingActive) return 'HEATER CUTOFF';
+    if (!hasActualHeaterTimer) return '--:--';
     switch (heaterTimerMode) {
       case 'MANUAL':
-        return _formatSeconds(manualHeaterRemainingSeconds);
-
-      case 'WAITING':
-        return 'WAITING 65°C';
-
       case 'DRYING':
-        return _formatSeconds(heaterIntervalRemaining);
-
+        return _formatSeconds(heaterRemainingSeconds);
+      case 'WAITING':
+        return 'WAITING 65 C';
       case 'COOLING':
         return 'COOLING';
-
       case 'FAULT':
         return 'HEATER CUTOFF';
-
       case 'DONE':
         return '00:00';
-
-      default:
+      case 'STANDBY':
         return 'STANDBY';
+      default:
+        return '--:--';
     }
   }
 
@@ -558,16 +651,16 @@ class MachineState extends ChangeNotifier {
         return 'Manual heater countdown';
 
       case 'WAITING':
-        return 'Waiting for chamber to reach 65°C';
+        return 'Waiting for chamber to reach 65ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â°C';
 
       case 'DRYING':
         return 'Automatic drying countdown';
 
       case 'COOLING':
-        return 'Cooling to 35°C';
+        return 'Cooling to 35ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â°C';
 
       case 'FAULT':
-        return 'Safety cooling to 30°C';
+        return 'Safety cooling to 30ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â°C';
 
       case 'DONE':
         return 'Manual heater timer finished';
@@ -590,7 +683,7 @@ class MachineState extends ChangeNotifier {
       return 'No data';
     }
 
-    return '${currentTemperature!.toStringAsFixed(2)}°C';
+    return '${currentTemperature!.toStringAsFixed(2)}ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â°C';
   }
 
   //============================================================
@@ -759,7 +852,8 @@ class MachineState extends ChangeNotifier {
     }
     if (_disposed) return;
     for (final record in backups) {
-      if (!history.any((item) => item.processId == record.processId)) history.add(record);
+      if (!history.any((item) => item.processId == record.processId))
+        history.add(record);
     }
     history.sort((a, b) => b.startTime.compareTo(a.startTime));
     notifyListeners();
@@ -886,6 +980,7 @@ class MachineState extends ChangeNotifier {
   //============================================================
 
   void _markConnectionLost() {
+    _clearRelayObservation();
     esp32Connected = false;
 
     dryingTimerReceived = false;
@@ -1108,7 +1203,7 @@ class MachineState extends ChangeNotifier {
 
       minimum: 0,
 
-      maximum: 300,
+      maximum: Esp32Service.manualHeaterDuration,
     );
 
     if (manualRemaining == null || status['manualC100TimerActive'] is! bool) {
@@ -1153,7 +1248,7 @@ class MachineState extends ChangeNotifier {
       }
     }
 
-    if (mode == 'MANUAL' && remaining > 300) {
+    if (mode == 'MANUAL' && remaining > Esp32Service.manualHeaterDuration) {
       dryingTimerReceived = false;
 
       _lastTimerReceivedAt = null;
@@ -1228,18 +1323,95 @@ class MachineState extends ChangeNotifier {
   // SYNCHRONIZE COMPLETE ESP32 STATUS
   //============================================================
 
+  DateTime? _lastLiveDiagnosticSave;
+  bool _savingLiveDiagnostic = false;
+
+  Future<void> _logLiveDiagnostic(Map<String, dynamic> status) async {
+    if (_disposed || _savingLiveDiagnostic || status['systemRunning'] != true) {
+      return;
+    }
+
+    final now = DateTime.now();
+
+    if (_lastLiveDiagnosticSave != null &&
+        now.difference(_lastLiveDiagnosticSave!) < const Duration(seconds: 5)) {
+      return;
+    }
+
+    _lastLiveDiagnosticSave = now;
+
+    final temperature = status['temperature'];
+    final weight = status['weightGrams'];
+
+    debugPrint(
+      'LIVE RECORDING CHECK: '
+      'Temperature=$temperature, '
+      'Weight=$weight, '
+      'Status=${status['weightStatus']}',
+    );
+
+    if (status['temperatureReceived'] != true ||
+        status['temperatureSensorError'] == true ||
+        status['weightReceived'] != true ||
+        status['weightStatus'] != 'STABLE' ||
+        temperature is! num ||
+        weight is! num ||
+        !temperature.isFinite ||
+        !weight.isFinite) {
+      debugPrint('LIVE RECORDING SKIPPED: Invalid sensor readings');
+      return;
+    }
+
+    _savingLiveDiagnostic = true;
+
+    try {
+      await _supabaseService.saveLiveDiagnostic(
+        temperature: temperature.toDouble(),
+        weightGrams: weight.toDouble(),
+        weightStatus: 'STABLE',
+      );
+    } catch (e) {
+      debugPrint('SUPABASE LIVE ERROR: $e');
+    } finally {
+      _savingLiveDiagnostic = false;
+    }
+  }
+
+  final MachineOperationRecorder _operationRecorder =
+      MachineOperationRecorder();
+
+  Future<double> confirmOperationFishWeight({required bool initial}) async {
+    if (_disposed || !esp32Connected) {
+      throw StateError('Connect to the ESP32 first.');
+    }
+    // Read only. No heater, relay, or machine commands are sent.
+    final status = await _esp32Service.getStatus();
+    if (_disposed) throw StateError('Machine state was closed.');
+    return await _operationRecorder.confirmWeight(status, initial: initial);
+  }
+
   void _applyStatus(Map<String, dynamic> status) {
+    _observeRelayRunTimes(status);
+    try {
+      _operationRecorder.observe(status);
+    } catch (e) {
+      debugPrint('MACHINE OPERATION OBSERVATION ERROR: $e');
+    }
+    // Continuous diagnostic writes disabled; operation events are recorded instead.
     esp32Connected = true;
     physicalSystemOn = status['systemRunning'] == true;
     preparationSupported = status['preparationStage'] is String;
-    chamberStartFirmwareSupported = status['minimumStartTemperature'] == minimumStartTemperature;
+    chamberStartFirmwareSupported =
+        status['minimumStartTemperature'] == minimumStartTemperature;
     final previousPreparation = preparationStage;
     preparationStage = physicalSystemOn
-        ? status['preparationStage']?.toString() ?? 'NONE' : 'NONE';
+        ? status['preparationStage']?.toString() ?? 'NONE'
+        : 'NONE';
     _updateRelayStatus(status);
     final readinessTarget = status['preheatTargetTemperature'];
     if ((preparing || status['automaticProcessActive'] == true) &&
-        readinessTarget is num && readinessTarget.isFinite) {
+        readinessTarget is num &&
+        readinessTarget.isFinite) {
       targetTemperature = readinessTarget.toDouble();
     }
     final configured = status['preparationDurationSeconds'];
@@ -1247,15 +1419,29 @@ class MachineState extends ChangeNotifier {
       heaterIntervalDuration = configured.toInt();
       heaterIntervalRemaining = heaterIntervalDuration;
     }
-    if (previousPreparation != preparationStage && !heaterFault && !safetyCoolingActive &&
-        (preparationStage == 'TARE_REQUIRED' || preparationStage == 'LOAD_FISH' ||
-         preparationStage == 'READY' || preparationStage == 'STABILIZING')) {
-      unawaited(_notificationService.showPreparationPrompt(
-        title: preparationStage == 'TARE_REQUIRED' ? 'TINAPA: Press tare' :
-            preparationStage == 'LOAD_FISH' ? 'TINAPA: Insert fish' :
-            preparationStage == 'READY' ? 'TINAPA: Ready to dry' : 'TINAPA: Target reached',
-        body: preparationMessage,
-      ).catchError((Object e) { debugPrint('Preparation notification failed: $e'); }));
+    if (previousPreparation != preparationStage &&
+        !heaterFault &&
+        !safetyCoolingActive &&
+        (preparationStage == 'TARE_REQUIRED' ||
+            preparationStage == 'LOAD_FISH' ||
+            preparationStage == 'READY' ||
+            preparationStage == 'STABILIZING')) {
+      unawaited(
+        _notificationService
+            .showPreparationPrompt(
+              title: preparationStage == 'TARE_REQUIRED'
+                  ? 'TINAPA: Press tare'
+                  : preparationStage == 'LOAD_FISH'
+                  ? 'TINAPA: Insert fish'
+                  : preparationStage == 'READY'
+                  ? 'TINAPA: Ready to dry'
+                  : 'TINAPA: Target reached',
+              body: preparationMessage,
+            )
+            .catchError((Object e) {
+              debugPrint('Preparation notification failed: $e');
+            }),
+      );
     }
 
     _updateTemperatureFromStatus(status);
@@ -1307,13 +1493,21 @@ class MachineState extends ChangeNotifier {
   // START PROCESS
   //============================================================
 
-  Future<void> prepareAutomatic({required double target, required int duration}) async {
+  Future<void> prepareAutomatic({
+    required double target,
+    required int duration,
+  }) async {
     if (_disposed || _startingProcess || machineRunning || preparing) return;
     if (!esp32Connected || heaterFault || !preparationSupported) {
-      throw Exception('Updated Master firmware and a fault-free connection are required.');
+      throw Exception(
+        'Updated Master firmware and a fault-free connection are required.',
+      );
     }
-    if (!target.isFinite || target < 30 || target >= heaterFaultTemperature ||
-        duration < minimumDryingDuration || duration > maximumDryingDuration) {
+    if (!target.isFinite ||
+        target < 30 ||
+        target >= heaterFaultTemperature ||
+        duration < minimumDryingDuration ||
+        duration > maximumDryingDuration) {
       throw Exception('Invalid readiness target or drying duration.');
     }
     _startingProcess = true;
@@ -1325,8 +1519,13 @@ class MachineState extends ChangeNotifier {
       if (_disposed) return;
       var status = await _esp32Service.getStatus();
       _applyStatus(status);
-      if (!preparationSupported || preparing || heaterFault || normalCoolingActive ||
-          safetyCoolingActive || status['automaticProcessActive'] == true || heaterOn) {
+      if (!preparationSupported ||
+          preparing ||
+          heaterFault ||
+          normalCoolingActive ||
+          safetyCoolingActive ||
+          status['automaticProcessActive'] == true ||
+          heaterOn) {
         throw Exception('Machine must be idle.');
       }
       if (!physicalSystemOn) await _esp32Service.systemON();
@@ -1335,20 +1534,28 @@ class MachineState extends ChangeNotifier {
       while (!_disposed && DateTime.now().isBefore(deadline)) {
         status = await _esp32Service.getStatus();
         _applyStatus(status);
-        if (!physicalSystemOn || heaterFault || normalCoolingActive || safetyCoolingActive) {
+        if (!physicalSystemOn ||
+            heaterFault ||
+            normalCoolingActive ||
+            safetyCoolingActive) {
           throw Exception('Startup interrupted.');
         }
-        if (hasActualTemperature && hasActualWeight && !heaterOn && !c100ControllerPower) {
+        if (hasActualTemperature &&
+            hasActualWeight &&
+            !heaterOn &&
+            !c100ControllerPower) {
           ready = true;
           break;
         }
         await Future.delayed(const Duration(milliseconds: 500));
       }
-      if (!ready || _disposed) throw Exception('Wait for valid temperature and tare completion.');
+      if (!ready || _disposed)
+        throw Exception('Wait for valid temperature and tare completion.');
       await _esp32Service.prepareDrying(target, duration);
       status = await _esp32Service.getStatus();
       _applyStatus(status);
-      if (!preparing) throw Exception('Preparation was not confirmed by Master.');
+      if (!preparing)
+        throw Exception('Preparation was not confirmed by Master.');
       machineMode = 'Automatic';
       initialWeight = 0;
     } finally {
@@ -1373,7 +1580,10 @@ class MachineState extends ChangeNotifier {
   }
 
   Future<void> startPreparedDrying() async {
-    if (_disposed || _startingProcess || machineRunning || !canStartPreparedDrying) {
+    if (_disposed ||
+        _startingProcess ||
+        machineRunning ||
+        !canStartPreparedDrying) {
       throw Exception('Wait for stable loaded weight and confirmed tare.');
     }
     _startingProcess = true;
@@ -1385,7 +1595,8 @@ class MachineState extends ChangeNotifier {
       if (_disposed) return;
       var status = await _esp32Service.getStatus();
       _applyStatus(status);
-      if (!canStartPreparedDrying) throw Exception('Loaded weight is no longer ready.');
+      if (!canStartPreparedDrying)
+        throw Exception('Loaded weight is no longer ready.');
       final duration = status['preparationDurationSeconds'];
       if (duration is! num ||
           !duration.isFinite ||
@@ -1394,13 +1605,21 @@ class MachineState extends ChangeNotifier {
           duration.toInt() > maximumDryingDuration) {
         throw Exception('Invalid Master duration.');
       }
-      await _esp32Service.sendCommand('automatic_process_start:${duration.toInt()}');
+      await _esp32Service.sendCommand(
+        'automatic_process_start:${duration.toInt()}',
+      );
       status = await _esp32Service.getStatus();
       _applyStatus(status);
       final measured = status['confirmedInitialWeightGrams'];
-      if (status['automaticProcessActive'] != true || status['dryingTimerStarted'] != true ||
-          status['heaterFault'] == true || measured is! num || !measured.isFinite || measured <= 0) {
-        throw Exception('Master did not confirm drying and initial weight. Check machine status.');
+      if (status['automaticProcessActive'] != true ||
+          status['dryingTimerStarted'] != true ||
+          status['heaterFault'] == true ||
+          measured is! num ||
+          !measured.isFinite ||
+          measured <= 0) {
+        throw Exception(
+          'Master did not confirm drying and initial weight. Check machine status.',
+        );
       }
       initialWeight = measured.toDouble() / 1000.0;
       machineMode = 'Automatic';
@@ -1443,8 +1662,11 @@ class MachineState extends ChangeNotifier {
       throw Exception('ESP32 is not connected.');
     }
 
-    if (!canStartFromChamber || (mode == 'Automatic' && !chamberStartFirmwareSupported)) {
-      throw Exception('Wait for 55 C, stable weight and compatible Master firmware.');
+    if (!canStartFromChamber ||
+        (mode == 'Automatic' && !chamberStartFirmwareSupported)) {
+      throw Exception(
+        'Wait for 55 C, stable weight and compatible Master firmware.',
+      );
     }
 
     if (mode != 'Automatic' && mode != 'Manual') {
@@ -1500,7 +1722,9 @@ class MachineState extends ChangeNotifier {
 
       if (!canStartFromChamber ||
           (mode == 'Automatic' && !chamberStartFirmwareSupported)) {
-        throw Exception('Fresh Master status does not confirm safe start at 55 C.');
+        throw Exception(
+          'Fresh Master status does not confirm safe start at 55 C.',
+        );
       }
 
       machineMode = mode;
@@ -1531,7 +1755,7 @@ class MachineState extends ChangeNotifier {
         // to the ESP32 Master.
         //
         // Example:
-        // automatic_process_start:300
+        // automatic_process_start:900
 
         await _esp32Service.sendCommand(
           'automatic_process_start:$heaterInterval',
@@ -1552,9 +1776,13 @@ class MachineState extends ChangeNotifier {
 
         final measured = confirmedStatus['confirmedInitialWeightGrams'];
         if (confirmedStatus['dryingTimerStarted'] != true ||
-            measured is! num || !measured.isFinite ||
-            measured < 5 || measured > 100000) {
-          throw Exception('Master did not confirm the drying countdown and initial weight.');
+            measured is! num ||
+            !measured.isFinite ||
+            measured < 5 ||
+            measured > 100000) {
+          throw Exception(
+            'Master did not confirm the drying countdown and initial weight.',
+          );
         }
         initialWeight = measured.toDouble() / 1000.0;
 
@@ -1698,6 +1926,17 @@ class MachineState extends ChangeNotifier {
   //============================================================
 
   Future<void> _createProcessRecord() async {
+    debugPrint('========== PROCESS DIAGNOSTIC ==========');
+    debugPrint('machineRunning=$machineRunning');
+    debugPrint('physicalSystemOn=$physicalSystemOn');
+    debugPrint('currentProcessId=$_currentProcessId');
+    debugPrint('creatingProcess=$_creatingProcessRecord');
+    debugPrint('processStartTime=$processStartTime');
+    debugPrint('initialWeight=$initialWeight');
+    debugPrint('currentWeight=$currentWeight');
+    debugPrint('weightStatus=$weightStatus');
+    debugPrint('machineMode=$machineMode');
+    debugPrint('========================================');
     if (!machineRunning ||
         _currentProcessId != null ||
         _creatingProcessRecord ||
@@ -2188,17 +2427,25 @@ class MachineState extends ChangeNotifier {
       // PHYSICAL MACHINE START OR RECONNECTION
       //========================================================
 
-      if (esp32Running && !machineRunning && status['automaticProcessActive'] != true) {
+      if (esp32Running &&
+          !machineRunning &&
+          status['automaticProcessActive'] != true) {
         // Manual monitoring is independent of a recorded drying session.
         _applyStatus(status);
         _addChartPoint();
         if ((normalCoolingActive || safetyCoolingActive) &&
-            !heaterOn && !c100ControllerPower && fanOn && exhaustRunning &&
+            !heaterOn &&
+            !c100ControllerPower &&
+            fanOn &&
+            exhaustRunning &&
             hasActualTemperature &&
-            ((safetyCoolingActive && safetyCoolingTargetReached &&
-              currentTemperature! <= safetyCoolingTargetTemperature) ||
-             (!heaterFault && normalCoolingActive && normalCoolingTargetReached &&
-              currentTemperature! <= coolingTargetTemperature))) {
+            ((safetyCoolingActive &&
+                    safetyCoolingTargetReached &&
+                    currentTemperature! <= safetyCoolingTargetTemperature) ||
+                (!heaterFault &&
+                    normalCoolingActive &&
+                    normalCoolingTargetReached &&
+                    currentTemperature! <= coolingTargetTemperature))) {
           await _esp32Service.systemOFF();
           _applyStatus(await _esp32Service.getStatus());
         }
@@ -2217,7 +2464,8 @@ class MachineState extends ChangeNotifier {
         processDuration = 0;
         final confirmed = status['confirmedInitialWeightGrams'];
         initialWeight = confirmed is num && confirmed.isFinite && confirmed > 0
-            ? confirmed.toDouble() / 1000.0 : 0.0;
+            ? confirmed.toDouble() / 1000.0
+            : 0.0;
 
         _beginLocalProcess(startTime: DateTime.now());
 
@@ -2379,11 +2627,14 @@ class MachineState extends ChangeNotifier {
         !esp32Connected ||
         _currentProcessId == null ||
         _savingSensorReading ||
-        _finishingProcess ||
-        !hasActualTemperature ||
-        !hasActualWeight ||
-        currentWeight! <= 0 ||
-        weightStatus != 'STABLE') {
+        _finishingProcess) {
+      return;
+    }
+
+    final temperature = hasActualTemperature ? currentTemperature : null;
+    final weight = hasActualWeight ? currentWeight : null;
+
+    if (temperature == null && weight == null) {
       return;
     }
 
@@ -2395,10 +2646,6 @@ class MachineState extends ChangeNotifier {
     }
 
     final processId = _currentProcessId!;
-
-    final temperature = currentTemperature!;
-
-    final weight = currentWeight!;
 
     _lastSensorSaveTime = now;
 
@@ -2417,10 +2664,8 @@ class MachineState extends ChangeNotifier {
 
       debugPrint(
         'SENSOR SAVED: '
-        'Temperature='
-        '${temperature.toStringAsFixed(2)} C, '
-        'Weight='
-        '${weight.toStringAsFixed(3)} kg',
+        'Temperature=${temperature?.toStringAsFixed(2) ?? 'null'} C, '
+        'Weight=${weight?.toStringAsFixed(3) ?? 'null'} kg',
       );
     } catch (e) {
       debugPrint('Failed to save sensor reading: $e');
@@ -2506,7 +2751,9 @@ class MachineState extends ChangeNotifier {
       throw Exception('Heater fault is latched.');
     }
 
-    if (_esp32AutomaticProcessActive || (machineRunning && isAutomaticMode) || preparing) {
+    if (_esp32AutomaticProcessActive ||
+        (machineRunning && isAutomaticMode) ||
+        preparing) {
       throw Exception(
         'Heater is automatically controlled '
         'in Automatic Mode.',
@@ -2525,7 +2772,7 @@ class MachineState extends ChangeNotifier {
       throw Exception('Chamber temperature is too high.');
     }
 
-    // Master starts the five-minute timer.
+    // Master starts the fifteen-minute timer.
     // Flutter does not start its own countdown.
 
     await _sendRelayCommand('heater_on');
@@ -2667,10 +2914,13 @@ class MachineState extends ChangeNotifier {
 
     // Each live sensor is independent. NaN represents missing data, not zero.
     // Signed stable weight is retained for diagnostics (e.g. tare drift).
-    final temperature = hasActualTemperature &&
+    final temperature =
+        hasActualTemperature &&
             _lastTemperatureReceivedAt != null &&
-            DateTime.now().difference(_lastTemperatureReceivedAt!) < temperatureTimeout
-        ? currentTemperature! : double.nan;
+            DateTime.now().difference(_lastTemperatureReceivedAt!) <
+                temperatureTimeout
+        ? currentTemperature!
+        : double.nan;
     final weight = hasActualWeight ? currentWeight! : double.nan;
     if (!temperature.isFinite && !weight.isFinite) return;
 
@@ -2792,8 +3042,7 @@ class MachineState extends ChangeNotifier {
         actualDurationSeconds: elapsedSeconds,
 
         // UPDATED: Preserve configured drying duration.
-        dryingDurationSeconds:
-            isAutomaticMode ? heaterIntervalDuration : 0,
+        dryingDurationSeconds: isAutomaticMode ? heaterIntervalDuration : 0,
 
         targetTemperature: targetTemperature,
 
@@ -2876,8 +3125,7 @@ class MachineState extends ChangeNotifier {
         // Prevent duplicate records with the same process ID.
 
         history.removeWhere(
-          (existingRecord) =>
-              existingRecord.processId == record.processId,
+          (existingRecord) => existingRecord.processId == record.processId,
         );
 
         history.insert(0, record);
@@ -2899,7 +3147,8 @@ class MachineState extends ChangeNotifier {
           historyBackupWarning = 'Cloud save failed. Final summary saved on this phone. Sensor graph may be incomplete.';
         } catch (e) {
           recovered = ProcessRecord.fromMap({
-            ...record.toMap(), 'id': -record.startTime.microsecondsSinceEpoch,
+            ...record.toMap(),
+            'id': -record.startTime.microsecondsSinceEpoch,
           });
           historyBackupWarning = 'Cloud and local backup failed. Export history before closing the app.';
           debugPrint('Local backup failed: $e');
@@ -3079,7 +3328,6 @@ class MachineState extends ChangeNotifier {
     // until the next process starts.
   }
 
-  
   //============================================================
   // DELETE HISTORY RECORD - UPDATED
   //============================================================
@@ -3106,9 +3354,7 @@ class MachineState extends ChangeNotifier {
       // REMOVE PROCESS FROM LOCAL HISTORY
       //========================================================
 
-      history.removeWhere(
-        (record) => record.processId == processId,
-      );
+      history.removeWhere((record) => record.processId == processId);
 
       //========================================================
       // REFRESH HISTORY PAGE
@@ -3121,14 +3367,11 @@ class MachineState extends ChangeNotifier {
         'Process=$processId',
       );
     } catch (e) {
-      debugPrint(
-        'Failed to delete process record: $e',
-      );
+      debugPrint('Failed to delete process record: $e');
 
       rethrow;
     }
   }
-
 
   //============================================================
   // RESET SETTINGS

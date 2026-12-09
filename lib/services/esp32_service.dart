@@ -18,13 +18,13 @@ class Esp32Service {
   // HEATER TIMER CONFIGURATION
   //====================================================
 
-  static const int defaultDryingDuration = 300;
+  static const int defaultDryingDuration = 900;
 
   static const int minimumDryingDuration = 1;
 
   static const int maximumDryingDuration = 18000;
 
-  static const int manualHeaterDuration = 300;
+  static const int manualHeaterDuration = 900;
 
   static const double dryingTargetTemperature = 65.0;
 
@@ -305,14 +305,20 @@ class Esp32Service {
   //====================================================
 
   Future<Map<String, dynamic>> prepareDrying(double target, int seconds) {
-    if (!target.isFinite || target < 30 || target >= heaterFaultTemperature ||
-        seconds < minimumDryingDuration || seconds > maximumDryingDuration) {
-      throw ArgumentError('Invalid MAX6675 readiness target or drying duration.');
+    if (!target.isFinite ||
+        target < 30 ||
+        target >= heaterFaultTemperature ||
+        seconds < minimumDryingDuration ||
+        seconds > maximumDryingDuration) {
+      throw ArgumentError(
+        'Invalid MAX6675 readiness target or drying duration.',
+      );
     }
     return sendCommand('prepare_drying:$target:$seconds');
   }
 
-  Future<Map<String, dynamic>> cancelPreparation() => sendCommand('cancel_preparation');
+  Future<Map<String, dynamic>> cancelPreparation() =>
+      sendCommand('cancel_preparation');
 
   Future<Map<String, dynamic>> systemON() {
     return sendCommand('system_on');
@@ -349,7 +355,7 @@ class Esp32Service {
 
     // Example:
     //
-    // automatic_process_start:300
+    // automatic_process_start:900
     //
     // The ESP32 Master controls the actual
     // automatic drying countdown.
@@ -399,7 +405,7 @@ class Esp32Service {
   //====================================================
 
   Future<Map<String, dynamic>> heaterON() {
-    // Starts the five-minute manual heater timer.
+    // Starts the fifteen-minute manual heater timer.
     // Master controls remaining time.
 
     return sendCommand('heater_on');
@@ -814,7 +820,7 @@ class Esp32Service {
       return null;
     }
 
-    // Manual heater timer cannot exceed five minutes.
+    // Manual heater timer cannot exceed fifteen minutes.
 
     if (mode == 'MANUAL' && remaining > manualHeaterDuration) {
       return null;
@@ -937,7 +943,7 @@ class Esp32Service {
         return formatSeconds(remaining);
 
       case 'WAITING':
-        return 'WAITING 65°C';
+        return 'WAITING 65Â°C';
 
       case 'COOLING':
         return 'COOLING';
@@ -979,16 +985,16 @@ class Esp32Service {
 
       case 'WAITING':
         return 'Waiting for chamber '
-            'to reach 65°C';
+            'to reach 65Â°C';
 
       case 'DRYING':
         return 'Automatic drying countdown';
 
       case 'COOLING':
-        return 'Final cooling to 35°C';
+        return 'Final cooling to 35Â°C';
 
       case 'FAULT':
-        return 'Safety cooling to 30°C';
+        return 'Safety cooling to 30Â°C';
 
       case 'DONE':
         return 'Manual heater timer finished';
@@ -1254,7 +1260,7 @@ class Esp32Service {
       return 'No data';
     }
 
-    return '${temperature.toStringAsFixed(2)}°C';
+    return '${temperature.toStringAsFixed(2)}Â°C';
   }
 
   //====================================================

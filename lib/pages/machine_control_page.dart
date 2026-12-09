@@ -71,8 +71,12 @@ class _MachineControlPageState extends State<MachineControlPage> {
     setState(() => _relayCommandInProgress = true);
     try {
       await machine.setMachinePower(on);
-      if (mounted) _showMessage(on ? 'Machine ON confirmed.' :
-          'OFF requested. Cooling may continue until safe shutdown.');
+      if (mounted)
+        _showMessage(
+          on
+              ? 'Machine ON confirmed.'
+              : 'OFF requested. Cooling may continue until safe shutdown.',
+        );
     } catch (e) {
       if (mounted) _showMessage('Power command unconfirmed: $e');
     } finally {
@@ -85,11 +89,13 @@ class _MachineControlPageState extends State<MachineControlPage> {
       return 'Disconnected';
     }
 
-    if (!machine.physicalSystemOn || !machine.hasActualTemperature || machine.currentTemperature == null) {
+    if (!machine.physicalSystemOn ||
+        !machine.hasActualTemperature ||
+        machine.currentTemperature == null) {
       return 'No data';
     }
 
-    return '${machine.currentTemperature!.toStringAsFixed(2)}°C';
+    return '${machine.currentTemperature!.toStringAsFixed(2)}Ãƒâ€šÃ‚Â°C';
   }
 
   //============================================================
@@ -154,7 +160,9 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
     final bool normalManualOperation =
         ((manualModeActive && machine.processStage == 'MANUAL') ||
-          (machine.physicalSystemOn && !machine.machineRunning && !machine.preparing)) &&
+            (machine.physicalSystemOn &&
+                !machine.machineRunning &&
+                !machine.preparing)) &&
         !machine.normalCoolingActive &&
         !machine.heaterFault &&
         !machine.faultCoolingMode &&
@@ -216,27 +224,50 @@ class _MachineControlPageState extends State<MachineControlPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(!machine.esp32Connected ? 'Unknown - disconnected' :
-                    machine.safetyCoolingActive || machine.normalCoolingActive ? 'Cooling' :
-                    machine.physicalSystemOn ? 'SYSTEM ON' : 'SYSTEM OFF'),
+                Text(
+                  !machine.esp32Connected
+                      ? 'Unknown - disconnected'
+                      : machine.safetyCoolingActive ||
+                            machine.normalCoolingActive
+                      ? 'Cooling'
+                      : machine.physicalSystemOn
+                      ? 'SYSTEM ON'
+                      : 'SYSTEM OFF',
+                ),
                 const SizedBox(height: 12),
-                Row(children: [
-                  Expanded(child: ElevatedButton(
-                    onPressed: !machine.esp32Connected || isBusy ||
-                        machine.physicalSystemOn || machine.heaterFault ||
-                        machine.normalCoolingActive || machine.safetyCoolingActive
-                        ? null : () => _changeMachinePower(true),
-                    child: const Text('MACHINE ON'),
-                  )),
-                  const SizedBox(width: 8),
-                  Expanded(child: OutlinedButton(
-                    onPressed: !machine.esp32Connected || isBusy ||
-                        !machine.physicalSystemOn || machine.heaterFault ||
-                        machine.normalCoolingActive || machine.safetyCoolingActive
-                        ? null : () => _changeMachinePower(false),
-                    child: const Text('MACHINE OFF'),
-                  )),
-                ]),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed:
+                            !machine.esp32Connected ||
+                                isBusy ||
+                                machine.physicalSystemOn ||
+                                machine.heaterFault ||
+                                machine.normalCoolingActive ||
+                                machine.safetyCoolingActive
+                            ? null
+                            : () => _changeMachinePower(true),
+                        child: const Text('MACHINE ON'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed:
+                            !machine.esp32Connected ||
+                                isBusy ||
+                                !machine.physicalSystemOn ||
+                                machine.heaterFault ||
+                                machine.normalCoolingActive ||
+                                machine.safetyCoolingActive
+                            ? null
+                            : () => _changeMachinePower(false),
+                        child: const Text('MACHINE OFF'),
+                      ),
+                    ),
+                  ],
+                ),
                 if (!machine.physicalSystemOn)
                   const Text('Turn ON the machine to enable manual controls.'),
               ],
@@ -367,7 +398,10 @@ class _MachineControlPageState extends State<MachineControlPage> {
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
 
-                  subtitle: Text(_relayStatus(machine.fanOn)),
+                  isThreeLine: true,
+                  subtitle: Text(
+                    '${_relayStatus(machine.fanOn)}\nObserved: ${machine.formattedFanRunTime}',
+                  ),
 
                   value: machine.fanOn,
 
@@ -396,7 +430,10 @@ class _MachineControlPageState extends State<MachineControlPage> {
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
 
-                  subtitle: Text(_relayStatus(machine.exhaustRunning)),
+                  isThreeLine: true,
+                  subtitle: Text(
+                    '${_relayStatus(machine.exhaustRunning)}\nObserved: ${machine.formattedExhaustRunTime}',
+                  ),
 
                   value: machine.exhaustRunning,
 
@@ -463,10 +500,13 @@ class _MachineControlPageState extends State<MachineControlPage> {
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
 
+                  isThreeLine: true,
                   subtitle: Text(
-                    machine.heaterFault
+                    '${!machine.esp32Connected
+                        ? 'Unknown'
+                        : machine.heaterFault
                         ? 'FAULT'
-                        : _relayStatus(machine.heaterOn),
+                        : _relayStatus(machine.heaterOn)}\nTimer: ${machine.formattedHeaterTimer}',
                   ),
 
                   value: machine.heaterOn,
@@ -486,7 +526,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
                       ? 'The heater is controlled by '
                             'the automatic drying process.'
                       : 'Manual heater activation uses the '
-                            'five-minute ESP32 timer.',
+                            '15-Minute ESP32 Timer.',
 
                   style: TextStyle(
                     fontSize: 12,
@@ -501,7 +541,8 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
                 const Text(
                   'Heater status represents the C100FK02 power relay. '
-                  'It does not confirm the actual heating-element output.',
+                  'It does not confirm the actual heating-element output. '
+                  'Fan and exhaust times are observed by the app and restart after a connection gap.',
 
                   style: TextStyle(fontSize: 11, color: Colors.grey),
                 ),
@@ -523,10 +564,16 @@ class _MachineControlPageState extends State<MachineControlPage> {
           //====================================================
           if (machine.preparing)
             OutlinedButton.icon(
-              onPressed: isBusy || !machine.esp32Connected ? null : () async {
-                try { await machine.cancelPreparation(); }
-                catch (e) { if (mounted) _showMessage('Cancellation unconfirmed: $e'); }
-              },
+              onPressed: isBusy || !machine.esp32Connected
+                  ? null
+                  : () async {
+                      try {
+                        await machine.cancelPreparation();
+                      } catch (e) {
+                        if (mounted)
+                          _showMessage('Cancellation unconfirmed: $e');
+                      }
+                    },
               icon: const Icon(Icons.stop),
               label: const Text('CANCEL PREPARATION / COOL DOWN'),
             ),
@@ -535,51 +582,145 @@ class _MachineControlPageState extends State<MachineControlPage> {
           //====================================================
           // STOP PROCESS
           //====================================================
-          if (machine.machineRunning)
-          SizedBox(
-            width: double.infinity,
-
-            child: ElevatedButton.icon(
-              onPressed:
-                  machine.machineRunning &&
-                      machine.esp32Connected &&
-                      !machine.faultCoolingMode &&
-                      !machine.safetyCoolingActive &&
-                      !isBusy
-                  ? _stopProcess
-                  : null,
-
-              icon: _stoppingProcess
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.stop),
-
-              label: Text(
-                _stoppingProcess
-                    ? 'STOPPING...'
-                    : machine.processStage == 'COOLING'
-                    ? 'MARK AS STOPPED'
-                    : 'STOP PROCESS',
-              ),
-
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-
-                foregroundColor: Colors.white,
-
-                padding: const EdgeInsets.symmetric(vertical: 16),
+          if (machine.physicalSystemOn) ...[
+            const Text(
+              'Fish weight confirmation: use after tare/loading and before processing; confirm final weight before unloading or requesting machine OFF. Keep heater/controller OFF for confirmations.',
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: isBusy
+                    ? null
+                    : () async {
+                        try {
+                          final weight = await machine
+                              .confirmOperationFishWeight(initial: true);
+                          if (mounted)
+                            _showMessage(
+                              'Initial fish weight saved: ${weight.toStringAsFixed(2)} g.',
+                            );
+                        } catch (e) {
+                          if (mounted)
+                            _showMessage('Initial weight not confirmed: $e');
+                        }
+                      },
+                icon: const Icon(Icons.scale),
+                label: const Text('CONFIRM INITIAL FISH WEIGHT'),
               ),
             ),
-          ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: isBusy
+                    ? null
+                    : () async {
+                        try {
+                          final weight = await machine
+                              .confirmOperationFishWeight(initial: false);
+                          if (mounted)
+                            _showMessage(
+                              'Final fish weight saved: ${weight.toStringAsFixed(2)} g.',
+                            );
+                        } catch (e) {
+                          if (mounted)
+                            _showMessage('Final weight not confirmed: $e');
+                        }
+                      },
+                icon: const Icon(Icons.scale),
+                label: const Text('CONFIRM FINAL FISH WEIGHT'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Machine session recording starts automatically on MACHINE ON. Official trial start below has separate readiness requirements.',
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (!machine.machineRunning && machine.physicalSystemOn)
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed:
+                    !isBusy &&
+                        machine.canStartFromChamber &&
+                        machine.weightStatus == 'STABLE' &&
+                        !machine.heaterOn &&
+                        !machine.c100ControllerPower
+                    ? () async {
+                        try {
+                          await machine.startProcess(
+                            target: machine.targetTemperature,
+                            duration: machine.processDuration,
+                            heaterInterval: machine.heaterIntervalDuration,
+                            mode: 'Manual',
+                            startingWeight: machine.currentWeight!,
+                          );
 
-          if (!machine.esp32Connected && (machine.machineRunning || machine.physicalSystemOn)) ...[
+                          if (mounted) {
+                            _showMessage(
+                              'Process started. Checking database recording.',
+                            );
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            _showMessage('Recording startup failed: $e');
+                          }
+                        }
+                      }
+                    : null,
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('START OFFICIAL TRIAL'),
+              ),
+            ),
+
+          if (machine.machineRunning)
+            SizedBox(
+              width: double.infinity,
+
+              child: ElevatedButton.icon(
+                onPressed:
+                    machine.machineRunning &&
+                        machine.esp32Connected &&
+                        !machine.faultCoolingMode &&
+                        !machine.safetyCoolingActive &&
+                        !isBusy
+                    ? _stopProcess
+                    : null,
+
+                icon: _stoppingProcess
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.stop),
+
+                label: Text(
+                  _stoppingProcess
+                      ? 'STOPPING...'
+                      : machine.processStage == 'COOLING'
+                      ? 'MARK AS STOPPED'
+                      : 'STOP PROCESS',
+                ),
+
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red,
+
+                  foregroundColor: Colors.white,
+
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+              ),
+            ),
+
+          if (!machine.esp32Connected &&
+              (machine.machineRunning || machine.physicalSystemOn)) ...[
             const SizedBox(height: 12),
 
             const Text(
@@ -825,7 +966,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
 
           _statusRow(
             'Target Temperature',
-            '${machine.targetTemperature.toStringAsFixed(0)}°C',
+            '${machine.targetTemperature.toStringAsFixed(0)}Ãƒâ€šÃ‚Â°C',
           ),
 
           //====================================================
@@ -883,7 +1024,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
             _statusRow(
               'Drying Target',
 
-              '${machine.targetTemperature.toStringAsFixed(0)}°C',
+              '${machine.targetTemperature.toStringAsFixed(0)}Ãƒâ€šÃ‚Â°C',
             ),
 
             _statusRow(
@@ -920,7 +1061,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
             _statusRow(
               'Final Cooling Target',
 
-              '${MachineState.coolingTargetTemperature.toStringAsFixed(0)}°C',
+              '${MachineState.coolingTargetTemperature.toStringAsFixed(0)}Ãƒâ€šÃ‚Â°C',
             ),
 
             _statusRow(
@@ -938,7 +1079,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
             const Text(
               'Final cooling requires the heater to remain OFF '
               'and the Fan and Exhaust to remain ON. '
-              'Shutdown follows confirmation of the 35°C target.',
+              'Shutdown follows confirmation of the 35Ãƒâ€šÃ‚Â°C target.',
 
               style: TextStyle(
                 color: Colors.orange,
@@ -959,7 +1100,7 @@ class _MachineControlPageState extends State<MachineControlPage> {
             _statusRow(
               'Safety Cooling Target',
 
-              '${MachineState.safetyCoolingTargetTemperature.toStringAsFixed(0)}°C',
+              '${MachineState.safetyCoolingTargetTemperature.toStringAsFixed(0)}Ãƒâ€šÃ‚Â°C',
             ),
 
             const SizedBox(height: 10),
@@ -1286,12 +1427,12 @@ class _MachineControlPageState extends State<MachineControlPage> {
             alreadyCooling
                 ? 'The machine is already cooling. '
                       'The process will be recorded as STOPPED '
-                      'after the chamber reaches $coolingTarget°C '
+                      'after the chamber reaches $coolingTargetÃƒâ€šÃ‚Â°C '
                       'and shutdown is confirmed.'
                 : 'The machine will request heater shutdown '
                       'and begin final cooling. '
                       'Fan and Exhaust must remain ON until the '
-                      'chamber reaches $coolingTarget°C. '
+                      'chamber reaches $coolingTargetÃƒâ€šÃ‚Â°C. '
                       'The process will then be recorded as STOPPED.',
 
             style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
