@@ -9,6 +9,7 @@ import '../services/supabase_service.dart';
 import '../models/process_record.dart';
 import 'process_graph_page.dart';
 import 'overall_data_graph_page.dart';
+import 'machine_operation_history.dart';
 
 class HistoryPage extends StatelessWidget {
   final MachineState machine;
@@ -61,22 +62,37 @@ class HistoryPage extends StatelessWidget {
             style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
           ),
 
-          if (machine.historyBackupWarning != null || machine.history.any((record) => record.processId < 0))
+          if (machine.historyBackupWarning != null ||
+              machine.history.any((record) => record.processId < 0))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(machine.historyBackupWarning ?? 'Local unsynced summaries are recovery copies. Export them before uninstalling. Sensor graphs may be incomplete.', style: TextStyle(color: theme.colorScheme.error)),
+              child: Text(
+                machine.historyBackupWarning ?? 'Local unsynced summaries are recovery copies. Export them before uninstalling. Sensor graphs may be incomplete.',
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
             ),
           const SizedBox(height: 20),
 
           //====================================================
           // HISTORY SUMMARY
           //====================================================
+          const MachineOperationHistory(),
+          const SizedBox(height: 24),
+
+          Text('Official Trial Records', style: theme.textTheme.titleLarge),
+          const SizedBox(height: 6),
+          const Text(
+            'Separate official process records. '
+            'These are not additional research machine trials.',
+          ),
+          const SizedBox(height: 12),
+
           Row(
             children: [
               Expanded(
                 child: _summaryCard(
                   context,
-                  'Total Processes',
+                  'Official Records',
                   '${machine.history.length}',
                   Icons.analytics,
                 ),
@@ -87,7 +103,7 @@ class HistoryPage extends StatelessWidget {
               Expanded(
                 child: _summaryCard(
                   context,
-                  'Last Weight',
+                  'Last Official Weight',
                   machine.history.isEmpty
                       ? '--'
                       : machine.history.first.formattedFinalWeight,
@@ -123,7 +139,7 @@ class HistoryPage extends StatelessWidget {
 
                   icon: const Icon(Icons.show_chart),
 
-                  label: const Text('Overall Data Graph'),
+                  label: const Text('Official Graph'),
                 ),
               ),
 
@@ -137,7 +153,7 @@ class HistoryPage extends StatelessWidget {
 
                   icon: const Icon(Icons.download),
 
-                  label: const Text('Export CSV'),
+                  label: const Text('Official CSV'),
                 ),
               ),
             ],
@@ -148,6 +164,9 @@ class HistoryPage extends StatelessWidget {
           //====================================================
           // EMPTY HISTORY
           //====================================================
+          const SizedBox(height: 16),
+
+          const SizedBox(height: 16),
           if (machine.history.isEmpty)
             _emptyHistory(context)
           //====================================================
@@ -740,7 +759,7 @@ class HistoryPage extends StatelessWidget {
                     Text(
                       record.processId > 0
                           ? 'Process #${record.processId}'
-                          : 'Local recovery — not synced',
+                          : 'Local recovery Ã¢â‚¬â€ not synced',
 
                       style: TextStyle(
                         fontSize: 11,
